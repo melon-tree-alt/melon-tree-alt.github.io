@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1142917-黃筱玉 HW06 井字棋（起霧車窗版）</title>
+<style>
+  :root { --card: #f4f7fb; --text: #1d2430; --muted: #5d6878; --me: #e0568c; --cpu: #1a9ec4; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+    color: #e8eef7;
+    background: radial-gradient(ellipse at 50% -10%, #2b3550, #0e121c 70%);
+    padding: 20px 16px 36px;
+  }
+  main.layout { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: center; min-height: calc(100vh - 56px); }
+  .panel {
+    background: linear-gradient(180deg, #171d2b, #10141e); border: 1px solid #2c3550; border-radius: 22px; padding: 22px 20px;
+    box-shadow: 0 14px 34px rgba(0,0,0,.45);
+  }
+  h1 { margin: 0; font-size: 32px; letter-spacing: .08em; line-height: 1.15; }
+  h1 small { display: block; font-size: 14px; letter-spacing: .2em; color: #7f93b5; font-weight: 500; margin-top: 2px; }
+  .sub { margin: 10px 0 16px; color: #9fb0c8; font-size: 14px; line-height: 1.6; }
+
+  #status {
+    margin: 0 0 14px; text-align: center; padding: 12px 14px; border-radius: 14px;
+    background: var(--card); color: var(--text); box-shadow: 0 2px 0 rgba(0,0,0,.4); font-size: 17px; font-weight: 700; min-height: 52px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #status.cpu { color: #0d7f9e; }
+  #status.me { color: #c23a73; }
+
+  .window {
+    position: relative; border-radius: 34px; padding: 14px; background: linear-gradient(160deg, #20242c, #0b0d12);
+    box-shadow: 0 0 0 3px #3b4150, 0 18px 40px rgba(0,0,0,.6), inset 0 0 18px rgba(0,0,0,.8);
+  }
+  .glass { position: relative; border-radius: 22px; overflow: hidden; aspect-ratio: 16 / 10; background: #000; }
+  .glass canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
+  .glass::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.02) 28%, rgba(255,255,255,0) 40%, rgba(255,255,255,.05) 70%, rgba(255,255,255,0) 100%);
+  }
+  .scene { margin: 8px 6px 0; text-align: left; font-size: 13px; color: #8ea0ba; }
+
+  button { font: inherit; }
+  .big {
+    width: 100%; font-weight: 700; font-size: 17px; border: 0; border-radius: 12px; padding: 13px 22px; cursor: pointer;
+    background: #3b6ea8; color: #fff; box-shadow: 0 3px 0 #214466;
+  }
+  .big:hover:not(:disabled) { background: #4a80bf; }
+  .big:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #214466; }
+  .big:disabled { opacity: .5; cursor: not-allowed; }
+
+  .score { margin: 16px 0 6px; display: grid; gap: 8px; }
+  .score div { display: flex; justify-content: space-between; align-items: center; background: #1d2536; border-radius: 12px; padding: 9px 14px; }
+  .score span { font-size: 14px; color: #b8c6de; }
+  .score b { font-size: 24px; line-height: 1; }
+  .score .o b { color: #ff7fb0; }
+  .score .x b { color: #5fd6f5; }
+
+  .tips { margin: 14px 0 0; padding-left: 18px; color: #9fb0c8; font-size: 13.5px; line-height: 1.75; }
+  footer { margin-top: 16px; font-size: 12.5px; color: #6f7f98; text-align: center; }
+
+  @media (max-width: 900px) {
+    main.layout { grid-template-columns: 1fr; min-height: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="layout">
+  <section class="stage">
+    <div class="window">
+      <div class="glass">
+        <canvas id="cv" width="960" height="600" role="img" aria-label="起霧的車窗井字棋"></canvas>
+      </div>
+    </div>
+    <div class="scene" id="scene">窗外：夜城街道</div>
+  </section>
+
+  <aside class="panel">
+    <h1>井字棋<small>Tic-Tac-Toe</small></h1>
+    <p class="sub">1142917-黃筱玉　HW06<br>起霧車窗</p>
+
+    <p id="status" class="me" aria-live="polite">窗戶起霧了…</p>
+
+    <button id="resetBtn" class="big" type="button">重玩</button>
+
+    <div class="score">
+      <div class="o"><span>你（○）獲勝</span><b id="sMe">0</b></div>
+      <div><span>平手</span><b id="sDraw">0</b></div>
+      <div class="x"><span>電腦（×）獲勝</span><b id="sCpu">0</b></div>
+    </div>
+
+    <ul class="tips">
+      <li>你是先手（○），電腦是後手（×）。</li>
+      
+      <li>點格子或按鍵盤 1～9 下棋，R 重玩。</li>
+      <li>車子一路開，窗外的景色會慢慢變換。</li>
+    </ul>
+    <footer>HW06-1142917-黃筱玉</footer>
+  </aside>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const cv = $('#cv');
+  const statusEl = $('#status'), resetBtn = $('#resetBtn'), sceneEl = $('#scene');
+
+  const W = 960, H = 600;
+  const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SPEED = reduce ? 0.25 : 1;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms * SPEED));
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  function layer(w, h) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * DPR); c.height = Math.round(h * DPR);
+    const g = c.getContext('2d');
+    g.scale(DPR, DPR);
+    return { c, g };
+  }
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  const out = cv.getContext('2d'); out.scale(DPR, DPR);
+  const A = layer(W, H);        // 清楚的窗外景色
+  const B = layer(W, H);        // 起霧的玻璃
+  const M = layer(W, H);        // 被手指擦掉的地方（遮罩）
+  const TEX = layer(W, H);      // 水珠細點（固定的質感）
+
+  function tween(dur, fn) {
+    return new Promise((resolve) => {
+      dur = Math.max(1, dur * SPEED);
+      const t0 = performance.now();
+      (function frame(now) {
+        const p = Math.max(0, Math.min(1, (now - t0) / dur));
+        fn(p);
+        if (p < 1) requestAnimationFrame(frame); else resolve();
+      })(t0);
+    });
+  }
+
+  /* ===================== 窗外景色（會一直往後跑，也會換景） ===================== */
+  const THEMES = [
+    { name: '夜城街道', skyT: [10, 14, 48], skyB: [78, 36, 96], hor: 0.64, bld: 1, bldA: [16, 14, 40], bldB: [30, 22, 62], sea: 0, lamp: 0, speed: 90,
+      glow: [[255, 120, 160], [120, 210, 255], [255, 210, 110], [170, 130, 255]] },
+    { name: '黃昏海邊', skyT: [64, 44, 120], skyB: [255, 156, 96], hor: 0.62, bld: 0.1, bldA: [50, 30, 70], bldB: [80, 44, 84], sea: 1, lamp: 0, speed: 60,
+      glow: [[255, 196, 120], [255, 140, 110], [255, 232, 176]] },
+    { name: '隧道', skyT: [20, 13, 10], skyB: [48, 28, 14], hor: 0.7, bld: 0, bldA: [12, 9, 8], bldB: [20, 14, 10], sea: 0, lamp: 1, speed: 240,
+      glow: [[255, 170, 60], [255, 214, 120], [255, 130, 40]] },
+    { name: '霓虹街角', skyT: [8, 10, 36], skyB: [20, 70, 100], hor: 0.66, bld: 1.15, bldA: [10, 14, 34], bldB: [18, 30, 62], sea: 0, lamp: 0, speed: 110,
+      glow: [[255, 70, 160], [60, 240, 220], [255, 240, 90], [120, 120, 255]] }
+  ];
+  let themeIdx = 0, nextIdx = 1, themeK = 0, themeClock = 0;
+  const CYCLE = 24, FADE = 6;
+  function mix(key) {
+    const a = THEMES[themeIdx][key], b = THEMES[nextIdx][key];
+    return Array.isArray(a) ? a.map((v, i) => lerp(v, b[i], themeK)) : lerp(a, b, themeK);
+  }
+  const rgb = (c, a) => 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + (a === undefined ? 1 : a) + ')';
+
+  // 遠近兩層的大樓
+  function makeBuildings(count, minH, maxH) {
+    const arr = []; let x = -80;
+    for (let i = 0; i < count; i++) { const w = rand(60, 130); arr.push({ x, w, h: rand(minH, maxH), seed: Math.random() * 1000 }); x += w + rand(0, 10); }
+    return { arr, span: x + 80 };
+  }
+  const farB = makeBuildings(14, 80, 230), nearB = makeBuildings(10, 120, 320);
+
+  // 散景光點
+  const bokeh = [];
+  function newBokeh(first) {
+    const g = THEMES[themeK > 0.5 ? nextIdx : themeIdx].glow;
+    const depth = rand(0.25, 1.5);
+    return { x: first ? rand(0, W) : W + rand(20, 200), y: rand(H * 0.18, H * 0.92), r: rand(6, 22) * (0.6 + depth * 0.45), d: depth, col: g[Math.floor(Math.random() * g.length)], a: rand(0.28, 0.6) };
+  }
+  for (let i = 0; i < 26; i++) bokeh.push(newBokeh(true));
+
+  let sceneT = 0, roadOff = 0;
+  function drawScene(g, dt) {
+    sceneT += dt;
+    themeClock += dt;
+    if (themeClock > CYCLE - FADE && themeK < 1) themeK = Math.min(1, (themeClock - (CYCLE - FADE)) / FADE);
+    if (themeClock >= CYCLE) {
+      themeIdx = nextIdx; nextIdx = (nextIdx + 1) % THEMES.length; themeK = 0; themeClock = 0;
+      sceneEl.textContent = '窗外：' + THEMES[themeIdx].name;
+    }
+    const speed = mix('speed'), hor = mix('hor'), bld = mix('bld'), sea = mix('sea'), lamp = mix('lamp');
+    const horY = hor * H;
+
+    // 天空
+    const sky = g.createLinearGradient(0, 0, 0, horY);
+    sky.addColorStop(0, rgb(mix('skyT'))); sky.addColorStop(1, rgb(mix('skyB')));
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+
+    // 夕陽
+    if (sea > 0.02) {
+      const sg = g.createRadialGradient(W * 0.68, horY, 4, W * 0.68, horY, 300);
+      sg.addColorStop(0, 'rgba(255,236,190,' + (0.95 * sea) + ')'); sg.addColorStop(0.25, 'rgba(255,170,100,' + (0.55 * sea) + ')'); sg.addColorStop(1, 'rgba(255,120,80,0)');
+      g.fillStyle = sg; g.fillRect(0, 0, W, H);
+    }
+
+    // 地面／海面
+    const gr = g.createLinearGradient(0, horY, 0, H);
+    const seaCol = [[255, 170, 110], [70, 60, 120]];
+    gr.addColorStop(0, rgb([lerp(14, seaCol[0][0], sea), lerp(14, seaCol[0][1], sea), lerp(24, seaCol[0][2], sea)]));
+    gr.addColorStop(1, rgb([lerp(6, seaCol[1][0], sea), lerp(6, seaCol[1][1], sea), lerp(12, seaCol[1][2], sea)]));
+    g.fillStyle = gr; g.fillRect(0, horY, W, H - horY);
+    if (sea > 0.02) {
+      g.strokeStyle = 'rgba(255,235,200,' + (0.35 * sea) + ')'; g.lineWidth = 2;
+      for (let i = 0; i < 26; i++) {
+        const y = horY + 8 + ((i * 53) % (H - horY - 10)), len = 30 + (i * 37) % 70;
+        const x = ((i * 211) - sceneT * (20 + (i % 5) * 8)) % (W + 120);
+        g.beginPath(); g.moveTo((x + W + 120) % (W + 120) - 60, y); g.lineTo((x + W + 120) % (W + 120) - 60 + len, y); g.stroke();
+      }
+    }
+
+    // 大樓（兩層，遠的慢、近的快）
+    function drawB(set, k, colKey, withWin) {
+      if (bld < 0.02) return;
+      const off = (sceneT * speed * k) % set.span;
+      g.fillStyle = rgb(mix(colKey));
+      for (const b of set.arr) {
+        let x = b.x - off; if (x < -150) x += set.span;
+        const h = b.h * bld * 0.9;
+        g.fillRect(x, horY - h + 16, b.w, h + 4);
+        if (withWin && h > 30) {
+          const wc = mix('skyB'); // 窗戶亮光顏色：偏暖
+          for (let wy = horY - h + 28; wy < horY; wy += 18)
+            for (let wx = x + 8; wx < x + b.w - 8; wx += 16) {
+              const on = Math.sin(b.seed + wx * 12.9898 + wy * 78.233) > 0.2;
+              if (on) { g.fillStyle = 'rgba(255,214,130,' + (0.5 * Math.min(1, bld)) + ')'; g.fillRect(wx, wy, 6, 8); }
+            }
+          g.fillStyle = rgb(mix(colKey));
+        }
+      }
+    }
+    drawB(farB, 0.18, 'bldB', false);
+    drawB(nearB, 0.42, 'bldA', true);
+
+    // 隧道的燈
+    if (lamp > 0.02) {
+      g.fillStyle = 'rgba(0,0,0,' + (0.55 * lamp) + ')'; g.fillRect(0, 0, W, H * 0.22); g.fillRect(0, H * 0.82, W, H * 0.18);
+      const sp = 190, off = (sceneT * speed) % sp;
+      for (let x = -off; x < W + sp; x += sp) {
+        const lg = g.createRadialGradient(x, H * 0.16, 2, x, H * 0.16, 130);
+        lg.addColorStop(0, 'rgba(255,220,150,' + (0.95 * lamp) + ')'); lg.addColorStop(1, 'rgba(255,150,40,0)');
+        g.fillStyle = lg; g.fillRect(x - 140, 0, 280, H * 0.5);
+        g.fillStyle = 'rgba(255,170,70,' + (0.18 * lamp) + ')'; g.fillRect(x - 70, H * 0.22, 140, H * 0.6);
+      }
+    }
+
+    // 散景光點
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < bokeh.length; i++) {
+      const b = bokeh[i];
+      b.x -= speed * b.d * dt;
+      if (b.x < -60) bokeh[i] = newBokeh(false);
+      const rg = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
+      rg.addColorStop(0, rgb(b.col, b.a)); rg.addColorStop(0.55, rgb(b.col, b.a * 0.5)); rg.addColorStop(1, rgb(b.col, 0));
+      g.fillStyle = rg; g.fillRect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+    }
+    g.globalCompositeOperation = 'source-over';
+    // 提亮暗部，讓擦出來的線條也能看到外面的顏色
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = 'rgba(30,28,48,1)'; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  /* ===================== 霧氣 ===================== */
+  // 水珠質感（一次畫好）
+  (function makeTexture() {
+    const g = TEX.g;
+    for (let i = 0; i < 2600; i++) {
+      const x = Math.random() * W, y = Math.random() * H, r = rand(0.6, 2.2);
+      g.fillStyle = 'rgba(255,255,255,' + rand(0.05, 0.22) + ')';
+      g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    }
+    for (let i = 0; i < 160; i++) {
+      const x = Math.random() * W, y = Math.random() * H, r = rand(2, 4.5);
+      g.fillStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.arc(x - r * 0.3, y - r * 0.35, r * 0.35, 0, 7); g.fill();
+    }
+  })();
+
+  const testG = document.createElement('canvas').getContext('2d');
+  testG.filter = 'blur(2px)';
+  const HAS_FILTER = testG.filter === 'blur(2px)';
+  const SMALL = layer(W / 8, H / 8);
+
+  let fadeMul = 1, hazeBoost = 0;
+  function composeFog() {
+    const g = B.g;
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, W, H);
+    if (HAS_FILTER) { g.filter = 'blur(11px)'; g.drawImage(A.c, -24, -24, W + 48, H + 48); g.filter = 'none'; }
+    else { SMALL.g.drawImage(A.c, 0, 0, W / 8, H / 8); g.drawImage(SMALL.c, 0, 0, W, H); }
+    const hz = g.createLinearGradient(0, 0, 0, H);
+    const ha = 0.44 + hazeBoost;
+    hz.addColorStop(0, 'rgba(226,236,247,' + ha + ')'); hz.addColorStop(1, 'rgba(236,243,250,' + Math.min(0.9, ha + 0.12) + ')');
+    g.fillStyle = hz; g.fillRect(0, 0, W, H);
+    g.drawImage(TEX.c, 0, 0, W, H);
+    const vg = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95);
+    vg.addColorStop(0, 'rgba(255,255,255,0)'); vg.addColorStop(1, 'rgba(235,242,250,0.35)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    // 擦掉的地方露出乾淨玻璃
+    g.globalCompositeOperation = 'destination-out';
+    g.globalAlpha = fadeMul;
+    g.drawImage(M.c, 0, 0, W, H);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  /* ===================== 手指 ===================== */
+  const fingers = {
+    O: { who: 'O', x: 700, y: H + 190, ang: -18, rest: { x: 700, y: H + 190 }, shown: false },
+    X: { who: 'X', x: 260, y: H + 190, ang: 18, rest: { x: 260, y: H + 190 }, shown: false }
+  };
+  function drawFinger(g, f) {
+    if (f.y > H + 150) return;
+    g.save();
+    g.translate(f.x, f.y); g.rotate((f.ang * Math.PI) / 180);
+    const L = 230, wd = 25;
+    g.globalAlpha = 0.97;
+    if (f.who === 'O') {
+      const gr = g.createLinearGradient(0, 0, 0, L);
+      gr.addColorStop(0, 'rgba(244,203,176,0.95)'); gr.addColorStop(0.6, 'rgba(232,178,146,0.9)'); gr.addColorStop(1, 'rgba(225,168,135,0)');
+      g.fillStyle = gr;
+      g.beginPath(); g.moveTo(-wd, L); g.lineTo(-wd, 10); g.quadraticCurveTo(-wd, -wd * 0.9, 0, -wd * 0.9); g.quadraticCurveTo(wd, -wd * 0.9, wd, 10); g.lineTo(wd, L); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,230,228,0.85)';   // 指甲在背面，這裡畫指腹的壓痕
+      g.beginPath(); g.ellipse(0, 6, wd * 0.62, wd * 0.5, 0, 0, 7); g.fill();
+    } else {
+      const gr = g.createLinearGradient(-wd, 0, wd, 0);
+      gr.addColorStop(0, '#7e8da1'); gr.addColorStop(0.5, '#d8e2ee'); gr.addColorStop(1, '#8b9ab0');
+      g.fillStyle = gr;
+      g.beginPath(); g.moveTo(-wd, L); g.lineTo(-wd, 10); g.quadraticCurveTo(-wd, -wd * 0.9, 0, -wd * 0.9); g.quadraticCurveTo(wd, -wd * 0.9, wd, 10); g.lineTo(wd, L); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(40,60,80,.5)'; g.lineWidth = 2;
+      for (let y = 50; y < L; y += 38) { g.beginPath(); g.moveTo(-wd, y); g.lineTo(wd, y); g.stroke(); }
+      const lg = g.createRadialGradient(0, 2, 0, 0, 2, 30);
+      lg.addColorStop(0, 'rgba(120,240,255,0.95)'); lg.addColorStop(1, 'rgba(60,200,255,0)');
+      g.fillStyle = lg; g.beginPath(); g.arc(0, 2, 30, 0, 7); g.fill();
+    }
+    g.restore();
+  }
+  function moveFinger(f, to, dur) {
+    const from = { x: f.x, y: f.y, ang: f.ang };
+    return tween(dur, (p) => { const e = ease(p); f.x = lerp(from.x, to.x, e); f.y = lerp(from.y, to.y, e); f.ang = lerp(from.ang, to.ang === undefined ? from.ang : to.ang, e); });
+  }
+
+  /* ===================== 在霧上畫線 ===================== */
+  const BS = 140, BX = W / 2 - BS * 1.5, BY = H / 2 - BS * 1.5;
+  const center = (i) => ({ x: BX + (i % 3) * BS + BS / 2, y: BY + Math.floor(i / 3) * BS + BS / 2 });
+  const seeds = [];        // 之後會滴水的位置
+  const drips = [];
+
+  function wipeSeg(x1, y1, x2, y2, w) {
+    const g = M.g;
+    g.strokeStyle = '#fff'; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.shadowColor = '#fff'; g.shadowBlur = 5;
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    g.shadowBlur = 0;
+  }
+  async function drawPts(f, pts, w, dur) {
+    let last = 0;
+    await tween(dur, (p) => {
+      const idx = Math.min(pts.length - 1, Math.floor(p * (pts.length - 1)));
+      for (let i = last; i < idx; i++) wipeSeg(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], w);
+      last = Math.max(last, idx);
+      f.x = pts[idx][0]; f.y = pts[idx][1] + 2; f.ang = (f.who === 'O' ? -18 : 18) + Math.sin(p * 8) * 3;
+    });
+  }
+  async function strokes(f, list, w, dur) {
+    f.shown = true;
+    await moveFinger(f, { x: list[0][0][0], y: list[0][0][1], ang: f.who === 'O' ? -18 : 18 }, 380);
+    for (let i = 0; i < list.length; i++) {
+      if (i > 0) await moveFinger(f, { x: list[i][0][0], y: list[i][0][1] }, 140);
+      await drawPts(f, list[i], w, dur[i]);
+    }
+    await moveFinger(f, f.rest, 380);
+    f.shown = false;
+  }
+
+  function circlePts(cx, cy) {
+    const r = 44 + rand(-3, 3), a0 = rand(-2.7, -1.8), turn = Math.PI * 2 * rand(1.05, 1.12), ph = rand(0, 6), n = 70, pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, ang = a0 + t * turn, rr = r * (1 + 0.04 * Math.sin(t * 5 + ph)) - t * 5;
+      pts.push([cx + rr * Math.cos(ang), cy + rr * 0.96 * Math.sin(ang)]);
+    }
+    return [pts];
+  }
+  function lineFrom(x1, y1, x2, y2, n, bow) {
+    const mx = (x1 + x2) / 2 + rand(-bow, bow), my = (y1 + y2) / 2 + rand(-bow, bow), pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t;
+      pts.push([a * x1 + b * mx + c * x2, a * y1 + b * my + c * y2]);
+    }
+    return pts;
+  }
+  function crossPts(cx, cy) {
+    const o = 44, j = () => rand(-4, 4);
+    return [lineFrom(cx - o + j(), cy - o + j(), cx + o + j(), cy + o + j(), 22, 5), lineFrom(cx + o + j(), cy - o + j(), cx - o + j(), cy + o + j(), 22, 5)];
+  }
+
+  async function playMark(i, who) {
+    const c = center(i);
+    const list = who === 'O' ? circlePts(c.x, c.y) : crossPts(c.x, c.y);
+    await strokes(fingers[who], list, 17, list.map(() => (who === 'O' ? 800 : 380)));
+    if (who === 'O') seeds.push([c.x, c.y + 44], [c.x - 40, c.y + 14]);
+    else seeds.push([c.x - 44, c.y + 44], [c.x + 44, c.y + 44]);
+  }
+
+  async function drawGrid() {
+    const a = [BS, BS * 2].map((k) => lineFrom(BX + k, BY - 6, BX + k, BY + BS * 3 + 6, 30, 1.5));
+    const b = [BS, BS * 2].map((k) => lineFrom(BX - 6, BY + k, BX + BS * 3 + 6, BY + k, 30, 1.5));
+    for (let k = 0; k < 2; k++) {
+      await Promise.all([strokes(fingers.O, [a[k]], 11, [420]), strokes(fingers.X, [b[k]], 11, [420])]);
+    }
+    seeds.push([BX + BS, BY + BS * 3], [BX + BS * 2, BY + BS * 3]);
+  }
+
+  /* ===================== 滴水 ===================== */
+  let dripT = 1.2;
+  function updateDrips(dt) {
+    dripT -= dt;
+    if (dripT <= 0 && seeds.length && drips.length < 4) {
+      const s = seeds[Math.floor(Math.random() * seeds.length)];
+      drips.push({ x: s[0] + rand(-3, 3), y: s[1], vy: rand(14, 30), len: rand(40, 130), moved: 0 });
+      dripT = rand(1.4, 3.6);
+    }
+    for (let i = drips.length - 1; i >= 0; i--) {
+      const d = drips[i], ny = d.y + d.vy * dt;
+      wipeSeg(d.x, d.y, d.x, ny, 3.6);
+      d.moved += ny - d.y; d.y = ny; d.vy += 8 * dt;
+      if (d.moved > d.len || d.y > H - 6) drips.splice(i, 1);
+    }
+  }
+  function drawDrips(g) {
+    for (const d of drips) {
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.arc(d.x, d.y, 4.2, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(60,80,110,0.5)'; g.lineWidth = 1; g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(d.x - 1.3, d.y - 1.5, 1.2, 0, 7); g.fill();
+    }
+  }
+
+  /* ===================== 主迴圈 ===================== */
+  let lastT = performance.now(), hover = -1, canPlay = false;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+    if (!document.hidden) {
+      drawScene(A.g, dt);
+      updateDrips(dt);
+      composeFog();
+      out.clearRect(0, 0, W, H);
+      out.drawImage(A.c, 0, 0, W, H);
+      out.drawImage(B.c, 0, 0, W, H);
+      drawDrips(out);
+      if (hover >= 0 && canPlay) {
+        const c = center(hover);
+        out.save(); out.setLineDash([4, 10]); out.lineCap = 'round'; out.strokeStyle = 'rgba(255,255,255,0.55)'; out.lineWidth = 5;
+        out.beginPath(); out.arc(c.x, c.y, 42, 0, 7); out.stroke(); out.restore();
+      }
+      drawFinger(out, fingers.X); drawFinger(out, fingers.O);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  async function fogBack() {
+    await tween(1500, (p) => { fadeMul = 1 - ease(p); hazeBoost = 0.16 * Math.sin(Math.PI * p); });
+    M.g.clearRect(0, 0, W, H);
+    seeds.length = 0; drips.length = 0;
+    fadeMul = 1; hazeBoost = 0;
+  }
+
+  /* ===================== 遊戲規則與電腦（Minimax，不會輸） ===================== */
+  const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  function winnerOf(b) {
+    for (const l of LINES) if (b[l[0]] && b[l[0]] === b[l[1]] && b[l[0]] === b[l[2]]) return { who: b[l[0]], line: l };
+    return null;
+  }
+  function minimax(b, turn, depth) {
+    const w = winnerOf(b);
+    if (w) return w.who === 'X' ? 10 - depth : depth - 10;
+    if (b.every(Boolean)) return 0;
+    let best = turn === 'X' ? -Infinity : Infinity;
+    for (let i = 0; i < 9; i++) {
+      if (b[i]) continue;
+      b[i] = turn;
+      const s = minimax(b, turn === 'X' ? 'O' : 'X', depth + 1);
+      b[i] = null;
+      best = turn === 'X' ? Math.max(best, s) : Math.min(best, s);
+    }
+    return best;
+  }
+  function bestMoves(b) {
+    let best = -Infinity, moves = [];
+    for (let i = 0; i < 9; i++) {
+      if (b[i]) continue;
+      b[i] = 'X';
+      const s = minimax(b, 'O', 1);
+      b[i] = null;
+      if (s > best) { best = s; moves = [i]; } else if (s === best) moves.push(i);
+    }
+    return moves;
+  }
+
+  /* ===================== 遊戲流程 ===================== */
+  let board = Array(9).fill(null), over = false, busy = false;
+  const score = { me: 0, draw: 0, cpu: 0 };
+
+  function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls || ''; }
+  function refreshCanPlay() { canPlay = !busy && !over; }
+  function setBusy(v) {
+    busy = v;
+    resetBtn.disabled = v;
+    refreshCanPlay();
+  }
+  function updateScore() { $('#sMe').textContent = score.me; $('#sDraw').textContent = score.draw; $('#sCpu').textContent = score.cpu; }
+
+  async function finishIfOver() {
+    const w = winnerOf(board);
+    if (w) {
+      over = true; refreshCanPlay();
+      const a = center(w.line[0]), b = center(w.line[2]);
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+      setStatus(w.who === 'X' ? '電腦連成一線了！' : '你連成一線了！', w.who === 'X' ? 'cpu' : 'me');
+      const pts = lineFrom(a.x - ux * 62, a.y - uy * 62, b.x + ux * 62, b.y + uy * 62, 36, 1);
+      await strokes(fingers[w.who], [pts], 22, [520]);
+      if (w.who === 'X') { score.cpu++; setStatus('電腦獲勝！按「重玩」再起一次霧', 'cpu'); }
+      else { score.me++; setStatus('你贏了！（電腦竟然輸了？）', 'me'); }
+      updateScore();
+      return true;
+    }
+    if (board.every(Boolean)) {
+      over = true; refreshCanPlay();
+      score.draw++; updateScore();
+      setStatus('平手！電腦是不會輸的，你已經很厲害了');
+      return true;
+    }
+    return false;
+  }
+
+  async function computerMove() {
+    setStatus('電腦思考中…', 'cpu');
+    await sleep(450);
+    const moves = bestMoves(board);
+    const i = moves[Math.floor(Math.random() * moves.length)];
+    board[i] = 'X';
+    await playMark(i, 'X');
+    if (!(await finishIfOver())) setStatus('輪到你了（用手指畫圈 ○）', 'me');
+  }
+
+  async function humanMove(i) {
+    if (busy || over || board[i]) return;
+    setBusy(true); hover = -1;
+    board[i] = 'O';
+    setStatus('你下在第 ' + (i + 1) + ' 格', 'me');
+    await playMark(i, 'O');
+    if (!(await finishIfOver())) await computerMove();
+    setBusy(false);
+  }
+
+  async function newGame(first) {
+    if (busy) return;
+    setBusy(true); hover = -1;
+    if (!first) { setStatus('玻璃又起霧了…'); await fogBack(); }
+    else setStatus('窗戶起霧了…');
+    board = Array(9).fill(null);
+    over = false;
+    await drawGrid();
+    setStatus('輪到你了（用手指畫圈 ○）', 'me');
+    setBusy(false);
+  }
+
+  /* ===================== 事件 ===================== */
+  function cellAt(ev) {
+    const r = cv.getBoundingClientRect();
+    const x = ((ev.clientX - r.left) * W) / r.width, y = ((ev.clientY - r.top) * H) / r.height;
+    const c = Math.floor((x - BX) / BS), rr = Math.floor((y - BY) / BS);
+    return c < 0 || c > 2 || rr < 0 || rr > 2 ? -1 : rr * 3 + c;
+  }
+  cv.addEventListener('pointermove', (ev) => {
+    const i = cellAt(ev);
+    hover = i >= 0 && !board[i] ? i : -1;
+    cv.style.cursor = hover >= 0 && canPlay ? 'pointer' : 'default';
+  });
+  cv.addEventListener('pointerleave', () => { hover = -1; });
+  cv.addEventListener('click', (ev) => { const i = cellAt(ev); if (i >= 0) humanMove(i); });
+  resetBtn.addEventListener('click', () => newGame(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[1-9]$/.test(e.key)) humanMove(parseInt(e.key, 10) - 1);
+    else if (e.key === 'r' || e.key === 'R') newGame(false);
+  });
+
+  window.__ttt = { winnerOf, minimax, bestMoves, get board() { return board; }, get themeIdx() { return themeIdx; } };
+  requestAnimationFrame(frame);
+  newGame(true);
+})();
+</script>
+</body>
+</html>
