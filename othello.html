@@ -1,0 +1,1503 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>1142917 HW07 － 黑白棋 OTHELLO</title>
+<style>
+  :root {
+    --bg:#e8eaed; --text:#2d323c; --accent:#a05a00; --btn:#464c58; --primary:#d6781e; --on:#2e8b57; --secondary:#4664a0;
+    --panel:#f6f7f9; --edge:#dee1e6; --card:#ecEef1; --surface:#ffffff; --stripe:#f4f5f7; --muted:#808080;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: "Microsoft JhengHei", "微軟正黑體", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+    min-height: 100vh; -webkit-tap-highlight-color: transparent;
+    transition: background .25s, color .25s;
+  }
+  button { font-family: inherit; }
+
+  #bgfx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+  .page { position: relative; z-index: 1; }
+  body[data-skin=space] .score .d.b { background: radial-gradient(circle at 35% 30%, #dfe6f7, #6b78a0); border: 2px solid #2a3566; }
+  body[data-skin=space] .score .d.w { background: radial-gradient(circle, #fff8c4, #ffb300); border: 2px solid #ff9800; }
+  /* ---------- 頁面 ---------- */
+  .page { display: none; min-height: 100vh; padding: 28px 16px 40px; flex-direction: column; align-items: center; }
+  .page.active { display: flex; animation: fade .25s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  h2.title { font-size: clamp(26px, 5vw, 34px); margin: 4px 0 6px; text-align: center; }
+  .sub { color: var(--accent); font-weight: bold; text-align: center; margin-bottom: 14px; }
+
+  /* ---------- 按鈕 ---------- */
+  .btn {
+    border: 1px solid rgba(128,128,128,.55); background: var(--btn); color: #fff; border-radius: 10px;
+    font-size: 17px; font-weight: bold; padding: 12px 18px; cursor: pointer; transition: filter .15s, transform .08s, background .2s;
+    line-height: 1.2;
+  }
+  .btn:hover:not(:disabled) { filter: brightness(1.12); }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn.primary { background: var(--primary); }
+  .btn.on { background: var(--on); }
+  .btn.secondary { background: var(--secondary); }
+  .btn:disabled { background: #aab0ba; opacity: .75; cursor: not-allowed; }
+  .btn.big { font-size: 20px; padding: 15px 20px; }
+
+  /* ---------- 主選單 ---------- */
+  #page-menu { justify-content: center; }
+  .logo { font-size: clamp(44px, 10vw, 68px); font-weight: 900; margin: 0; letter-spacing: 6px; text-align: center; }
+  .logo-en { font-size: clamp(16px, 3vw, 20px); font-weight: bold; color: var(--accent); letter-spacing: 8px; text-align: center; margin: 4px 0 18px; }
+  .menu-discs { display: flex; gap: 10px; justify-content: center; margin-bottom: 22px; }
+  .menu-discs i { width: 34px; height: 34px; border-radius: 50%; display: block; box-shadow: 2px 3px 5px rgba(0,0,0,.35); }
+  .menu-discs i.b { background: radial-gradient(circle at 35% 30%, #555, #000 60%); }
+  .menu-discs i.w { background: #fff; border: 2px solid #999; }
+  .menu-list { display: flex; flex-direction: column; gap: 12px; width: min(340px, 90vw); }
+  .menu-info { margin-top: 18px; color: var(--muted); font-size: 14px; text-align: center; line-height: 1.7; }
+  .menu-info b { color: var(--accent); }
+  .footer-id { margin-top: 22px; color: var(--muted); font-size: 13px; text-align: center; }
+
+  /* ---------- 通用面板 ---------- */
+  .panel { background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 18px 22px; width: min(860px, 100%); }
+  .actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+  .actions .btn { min-width: 170px; }
+
+  /* ---------- 規則 ---------- */
+  .rules h3 { margin: 6px 0 8px; color: var(--accent); font-size: 20px; }
+  .rules ol { margin: 0 0 14px; padding-left: 24px; line-height: 1.9; font-size: 16px; }
+
+  /* ---------- 紀錄 ---------- */
+  .summary { text-align: center; font-weight: bold; font-size: 17px; margin-bottom: 12px; }
+  .table-wrap { max-height: min(60vh, 520px); overflow: auto; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); width: min(860px, 100%); }
+  table.rec { border-collapse: collapse; width: 100%; font-size: 15px; }
+  table.rec th { position: sticky; top: 0; background: var(--card); color: var(--accent); text-align: left; padding: 10px 14px; }
+  table.rec td { padding: 9px 14px; border-top: 1px solid var(--edge); white-space: nowrap; }
+  table.rec tr:nth-child(even) td { background: var(--stripe); }
+  .win { color: #1e8a4c; font-weight: bold; } .lose { color: #c0392b; font-weight: bold; } .draw { color: #7a7a7a; font-weight: bold; }
+  .empty { text-align: center; padding: 60px 10px; font-weight: bold; font-size: 18px; }
+
+  /* ---------- 成就 ---------- */
+  .ach-head { width: min(860px, 100%); margin-bottom: 14px; text-align: center; font-weight: bold; }
+  .bar { height: 12px; border-radius: 6px; background: var(--edge); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #f0b030, #e07820); border-radius: 6px; transition: width .5s; }
+  .ach-grid { width: min(860px, 100%); display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .ach { display: flex; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; opacity: .6; }
+  .ach.got { opacity: 1; border-color: #e0b040; box-shadow: 0 2px 8px rgba(224,176,64,.28); }
+  .ach .ico { flex: none; width: 44px; height: 44px; border-radius: 50%; background: #c8ccd4; display: grid; place-items: center; font-size: 22px; filter: grayscale(1); }
+  .ach.got .ico { background: #ffe08a; filter: none; }
+  .ach .tt { font-weight: bold; font-size: 16px; }
+  .ach .ds { font-size: 13px; color: var(--muted); margin: 2px 0 6px; line-height: 1.4; }
+  .ach .pg { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .ach > div:last-child { flex: 1; min-width: 0; }
+
+  /* ---------- 主題 ---------- */
+  .theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; width: min(680px, 100%); }
+  .theme-card { background: var(--surface); border: 3px solid transparent; border-radius: 14px; padding: 12px; cursor: pointer; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.18); transition: transform .12s; }
+  .theme-card:hover { transform: translateY(-2px); }
+  .theme-card.sel { border-color: var(--accent); }
+  .theme-card .nm { color: #fff; border-radius: 8px; padding: 14px 8px; font-weight: bold; font-size: 18px; }
+  .sw { display: flex; gap: 6px; justify-content: center; margin-top: 10px; }
+  .sw i { width: 34px; height: 22px; border-radius: 6px; border: 1px solid rgba(128,128,128,.5); }
+
+  /* ---------- 遊戲 ---------- */
+  #page-game { padding-top: 14px; }
+  .game { display: flex; gap: 26px; justify-content: center; align-items: flex-start; flex-wrap: wrap; width: 100%; }
+  .board-col { width: min(94vw, calc(100vh - 150px), 660px); min-width: 280px; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-weight: bold; }
+  .score { display: flex; align-items: center; gap: 8px; font-size: clamp(16px, 3.4vw, 22px); white-space: nowrap; }
+  .score .d { width: 30px; height: 30px; border-radius: 50%; flex: none; box-shadow: 1px 2px 4px rgba(0,0,0,.4); }
+  .score .d.b { background: radial-gradient(circle at 35% 30%, #666, #000 60%); }
+  .score .d.w { background: #fff; border: 2px solid #888; }
+  #turnText { color: var(--accent); font-size: clamp(15px, 3vw, 19px); text-align: center; flex: 1; }
+  #msg { min-height: 24px; text-align: center; color: #b22222; font-weight: bold; font-size: 14px; margin-bottom: 4px; }
+  .wood { background: #8b5e34; padding: clamp(6px, 1.6vw, 10px); border-radius: 6px; box-shadow: 0 6px 16px rgba(0,0,0,.28); }
+  canvas#board { display: block; width: 100%; aspect-ratio: 1 / 1; touch-action: manipulation; cursor: pointer; }
+  .side { width: 220px; display: flex; flex-direction: column; gap: 8px; }
+  .side h4 { margin: 10px 0 2px; color: var(--accent); font-size: 17px; }
+  .side .row { font-weight: bold; font-size: 17px; }
+  .side .row.t { color: var(--accent); }
+  .side .keys { font-size: 14px; line-height: 1.9; }
+  .side .keys kbd { display: inline-block; min-width: 46px; font-family: inherit; font-weight: bold; }
+  @media (max-width: 760px) {
+    .side { width: min(94vw, 660px); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .side h4, .side .row, .side .keys { grid-column: 1 / -1; }
+    .side .keys { display: none; }
+  }
+
+  /* ---------- 通知與對話框 ---------- */
+  #toasts { position: fixed; top: 14px; right: 14px; z-index: 50; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .toast { display: flex; gap: 12px; align-items: center; background: #fffffff0; color: #2d323c; border: 2px solid #d6a028; border-radius: 10px;
+    padding: 12px 16px; width: min(340px, 90vw); box-shadow: 0 4px 14px rgba(0,0,0,.28); animation: slide .35s ease; transition: opacity .5s; }
+  .toast.out { opacity: 0; }
+  .toast .ico { width: 38px; height: 38px; border-radius: 50%; background: gold; display: grid; place-items: center; font-size: 20px; flex: none; }
+  .toast b { display: block; font-size: 16px; } .toast span { font-size: 13px; color: #555; }
+  @keyframes slide { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+  #modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 60; padding: 16px; }
+  #modal.show { display: flex; }
+  #modal .box { background: var(--surface); color: var(--text); border-radius: 14px; padding: 22px 24px; width: min(380px, 100%); text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  #modal p { margin: 0 0 18px; font-size: 17px; line-height: 1.6; white-space: pre-line; }
+  #modal .actions { margin: 0; }
+  #modal .actions .btn { min-width: 110px; }
+
+  /* ---------- 星空宇宙整體風格 ---------- */
+  body::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 80% 55% at 12% 0%, var(--halo), transparent 70%), radial-gradient(ellipse 70% 50% at 100% 100%, var(--halo), transparent 70%); }
+  .score { min-width: 7.2em; }
+  .head .score:last-child { justify-content: flex-end; }
+  .btn { border-color: rgba(170,190,255,.45); box-shadow: 0 0 14px var(--halo); }
+  .btn:disabled { background: #2a3050; color: #7d86b0; box-shadow: none; }
+  h2.title, .logo { text-shadow: 0 0 18px var(--halo), 0 0 4px var(--accent); }
+  .logo-en, .sub { text-shadow: 0 0 10px var(--halo); }
+  .panel, .table-wrap, .ach, .theme-card { box-shadow: 0 0 18px var(--halo); }
+  .wood { background: linear-gradient(145deg, #3a4294, #10153a); border: 1px solid rgba(170,190,255,.5); box-shadow: 0 0 30px var(--halo), 0 6px 18px rgba(0,0,0,.55); }
+  .menu-discs i.b, .score .d.b { background: radial-gradient(circle at 35% 30%, #e8edfb, #6b78a0); border: 2px solid #2a3566; }
+  .menu-discs i.w, .score .d.w { background: radial-gradient(circle, #fff8c4, #ffb300); border: 2px solid #ff9800; box-shadow: 0 0 12px rgba(255,170,0,.7); }
+  #msg { color: #ff9e80; }
+  .win { color: #5ee09a; } .lose { color: #ff8a80; } .draw { color: #b0b8d8; }
+  .toast { background: rgba(18,26,74,.96); color: var(--text); border-color: #ffd166; box-shadow: 0 0 18px rgba(255,209,102,.4); }
+  .toast span { color: var(--muted); }
+  .theme-card.sel { box-shadow: 0 0 20px var(--accent); }
+</style>
+</head>
+<body>
+<canvas id="bgfx"></canvas>
+
+<!-- ================= 主選單 ================= -->
+<section class="page active" id="page-menu">
+  <h1 class="logo">黑白棋</h1>
+  <div class="logo-en">O T H E L L O</div>
+  <div class="menu-discs"><i class="b"></i><i class="w"></i><i class="b"></i><i class="w"></i></div>
+  <div class="menu-list">
+    <button class="btn primary big" data-go="start">開始遊戲</button>
+    <button class="btn big" id="btnMode"></button>
+    <button class="btn big" data-go="achievements">我的成就</button>
+    <button class="btn big" data-go="rules">遊戲規則</button>
+    <button class="btn big" data-go="records">遊戲紀錄</button>
+    <button class="btn big" data-go="theme">選擇介面主題</button>
+    <button class="btn big" id="btnQuit">離開遊戲</button>
+  </div>
+  <div class="menu-info">電腦難度：<b>困難</b>　｜　遊戲模式：<b id="menuMode">一般模式</b></div>
+  <div class="footer-id">1142917-黃筱玉</div>
+</section>
+
+<!-- ================= 遊戲 ================= -->
+<section class="page" id="page-game">
+  <div class="game">
+    <div class="board-col">
+      <div class="head">
+        <div class="score"><span class="d b"></span><span id="scoreB">玩家 × 2</span></div>
+        <div id="turnText">輪到：玩家</div>
+        <div class="score"><span class="d w"></span><span id="scoreW">電腦 × 2</span></div>
+      </div>
+      <div id="msg"></div>
+      <div class="wood"><canvas id="board"></canvas></div>
+    </div>
+    <div class="side">
+      <div class="row t">對手：電腦</div>
+      <div class="row">難度：困難</div>
+      <div class="row" id="sideMode">模式：一般模式</div>
+      <h4>選項</h4>
+      <button class="btn" id="btnHint"></button>
+      <button class="btn" id="btnMusic"></button>
+      <button class="btn" id="btnSfx"></button>
+      <div id="cheatBox" style="display:none;flex-direction:column;gap:8px;grid-column:1/-1">
+        <h4>作弊</h4>
+        <button class="btn secondary" id="btnCatch">抓作弊</button>
+        <div id="cheatInfo" style="font-size:13px;line-height:1.7;color:var(--muted)"></div>
+      </div>
+      <h4>操作</h4>
+      <button class="btn secondary" id="btnUndo">悔棋</button>
+      <button class="btn primary" id="btnRestart">重新開始</button>
+      <button class="btn" id="btnEnd">結束遊戲</button>
+      <div class="keys">
+        <h4>快捷鍵</h4>
+        <div><kbd>R</kbd>重新開始</div><div><kbd>U</kbd>悔棋</div><div><kbd>H</kbd>落子提示開關</div><div><kbd>Esc</kbd>回主選單</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 規則 ================= -->
+<section class="page" id="page-rules">
+  <h2 class="title">遊戲規則</h2>
+  <div class="panel rules">
+    <h3>■ 基本規則</h3>
+    <ol>
+      <li>棋盤為 8×8，開局中央有黑白各兩顆棋子。玩家執黑先下，電腦執白。</li>
+      <li>輪到你時，把棋子下在「能夾住對方棋子」的空格，將夾住的棋子翻成你的顏色。</li>
+      <li>每一步一定要翻到至少一顆棋子；沒有地方可下時自動跳過。</li>
+      <li>雙方都無處可下時遊戲結束，棋子數較多的一方獲勝。</li>
+    </ol>
+    <h3>■ 遊戲技巧</h3>
+    <ol>
+      <li>優先搶佔四個角落。</li>
+      <li>下棋盡量靠邊位，方便搶角落位置。</li>
+      <li>靠近角的三格要特別留意，可能讓對方佔到角落。</li>
+    </ol>
+    <h3>■ 作弊模式（可在主選單開啟）</h3>
+    <ol>
+      <li>玩家和電腦都可以偷偷作弊：翻面（把對方的棋變成自己的）或偷走（把對方的棋拿掉）。</li>
+      <li>一回合只能作弊一次，也可以按「抓作弊」抓電腦。被抓到會復原，並且 7 回合不能作弊。</li>
+      <li>被發現的機率會隨次數增加，第 6 次一定被發現，棋子越少也越容易被發現。</li>
+      <li>作弊模式的對局會記錄在遊戲紀錄，但不計入一般成就與統計。</li>
+    </ol>
+  </div>
+  <div class="actions"><button class="btn" data-go="menu">返回主選單</button></div>
+</section>
+
+<!-- ================= 紀錄 ================= -->
+<section class="page" id="page-records">
+  <h2 class="title">遊戲紀錄</h2>
+  <div class="summary" id="recSummary"></div>
+  <div class="table-wrap" id="recWrap"></div>
+  <div class="actions">
+    <button class="btn" id="btnClearRec">清除紀錄</button>
+    <button class="btn" data-go="menu">返回主選單</button>
+  </div>
+</section>
+
+<!-- ================= 成就 ================= -->
+<section class="page" id="page-achievements">
+  <h2 class="title">我的成就</h2>
+  <div class="actions" id="achTabs" style="margin:0 0 14px"><button class="btn" data-tab="0" style="min-width:140px">一般模式</button><button class="btn" data-tab="1" style="min-width:140px">作弊模式</button></div>
+  <div class="ach-head"><div id="achText"></div><div class="bar" style="margin-top:8px"><i id="achBar" style="width:0"></i></div></div>
+  <div class="ach-grid" id="achGrid"></div>
+  <div class="actions">
+    <button class="btn" data-go="menu">返回主選單</button>
+    <button class="btn" id="btnClearAch">清除成就紀錄</button>
+  </div>
+</section>
+
+<!-- ================= 主題 ================= -->
+<section class="page" id="page-theme">
+  <h2 class="title">選擇介面主題</h2>
+  <div class="sub" id="themeNow"></div>
+  <div class="theme-grid" id="themeGrid"></div>
+  <div class="actions"><button class="btn" data-go="menu">返回主選單</button></div>
+</section>
+
+<div id="toasts"></div>
+<div id="modal"><div class="box"><p id="modalText"></p><div class="actions"><button class="btn primary" id="modalYes">確定</button><button class="btn" id="modalNo">取消</button></div></div></div>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================
+ *  參數與資料
+ * ===================================================== */
+const N = 8, EMPTY = 0, BLACK = 1, WHITE = 2;          // 玩家執黑、電腦執白
+const FLIP_MS = 330, STEP_MS = 75, PLACE_MS = 160, LAND_MS = 260;     // 翻棋動畫：單顆時間、離落子點每遠一格的延遲
+const AI_DELAY = 700, INF = 100000000;
+// 月亮（玩家，BLACK）＝銀藍色；太陽（電腦，WHITE）＝金橘色
+const PAL = {
+  1: { rgb:'190,210,255', sparks:['#e8edfb','#9fb4ff','#cfe3ff','#ffffff','#7aa2ff'], flip:'#bcd0ff' },
+  2: { rgb:'255,184,60',  sparks:['#ffd54f','#ff9800','#ffec99','#ff7043','#ffffff'], flip:'#ffc94d' }
+};
+const DR = [-1,-1,-1, 0, 0, 1, 1, 1];
+const DC = [-1, 0, 1,-1, 1,-1, 0, 1];
+// 位置權重（角落最好、角落旁最差）
+const WEIGHT = new Int16Array([
+  100,-20, 10,  5,  5, 10,-20,100,
+  -20,-50, -2, -2, -2, -2,-50,-20,
+   10, -2,  1,  1,  1,  1, -2, 10,
+    5, -2,  1,  0,  0,  1, -2,  5,
+    5, -2,  1,  0,  0,  1, -2,  5,
+   10, -2,  1,  1,  1,  1, -2, 10,
+  -20,-50, -2, -2, -2, -2,-50,-20,
+  100,-20, 10,  5,  5, 10,-20,100]);
+
+// ---------- 介面主題 ----------
+const THEMES = [
+  { name:'深空藍', bg:'#0a0e27', halo:'rgba(70,90,220,.38)', text:'#e6ebff', accent:'#ffd166', btn:'#2b3a8c', primary:'#ff8a3d', on:'#1fae9a', secondary:'#6a4bd8', panel:'rgba(20,28,74,.8)', edge:'#34408f', card:'#1a2358', surface:'#121a4a', stripe:'#161e52', muted:'#9aa6d8', b1:'#0b1030', b2:'#232a6b', line:'rgba(140,170,255,.4)' },
+  { name:'星雲紫', bg:'#150a2a', halo:'rgba(170,70,230,.36)', text:'#f3e8ff', accent:'#ffb3f0', btn:'#5b2d9c', primary:'#ff6fa8', on:'#35c4a0', secondary:'#7a5af0', panel:'rgba(40,20,80,.8)', edge:'#5a3a98', card:'#2a1650', surface:'#1e0f3d', stripe:'#231246', muted:'#b9a0e0', b1:'#1a0b33', b2:'#4a1f7a', line:'rgba(220,170,255,.4)' },
+  { name:'極光青', bg:'#04161c', halo:'rgba(40,200,170,.32)', text:'#e2fff8', accent:'#7fffd4', btn:'#1d6b7a', primary:'#ff9f43', on:'#2ecc71', secondary:'#2e86de', panel:'rgba(10,48,56,.8)', edge:'#1d6a70', card:'#0f3a40', surface:'#0a2a30', stripe:'#0c3036', muted:'#8ec8c0', b1:'#041a22', b2:'#0f5560', line:'rgba(140,255,230,.38)' }
+];
+
+// ---------- 成就（一般模式 × 困難難度） ----------
+const ACHIEVEMENTS = [
+  { id:1,  icon:'🏆', title:'初次勝利',     desc:'第一次正式對局獲勝', target:1 },
+  { id:2,  icon:'📘', title:'寶貴的經驗',   desc:'第一次正式對局落敗', target:1 },
+  { id:3,  icon:'💯', title:'大獲全勝',     desc:'最終比分為玩家 64 : 電腦 0', target:1 },
+  { id:4,  icon:'🙃', title:'大獲全勝？',   desc:'最終比分為玩家 0 : 電腦 64', target:1 },
+  { id:5,  icon:'🤝', title:'控分高手',     desc:'累積平手 5 次', target:5 },
+  { id:8,  icon:'🎓', title:'棋藝高手',     desc:'困難模式獲勝 5 次', target:5 },
+  { id:9,  icon:'💪', title:'毅力驚人',     desc:'連續正式對局落敗 10 次', target:10 },
+  { id:10, icon:'🐦', title:'一石多鳥',     desc:'單次落子翻轉至少 5 顆棋子', target:1 },
+  { id:11, icon:'👑', title:'四角霸主',     desc:'同一局結束時，玩家持有四個角落', target:1 },
+  { id:12, icon:'🔥', title:'絕地反攻',     desc:'對局中曾落後至少 20 顆，最後仍獲勝', target:1 },
+  { id:13, icon:'🎖️', title:'百戰老將',     desc:'總對局數達到 50 局', target:50 },
+  { id:14, icon:'😈', title:'不講武德',       desc:'一局作弊 5 次以上（需開啟作弊模式）', target:1, mode:1 },
+  { id:15, icon:'👮', title:'最佳警官',       desc:'累計抓到對方作弊 5 次（需開啟作弊模式）', target:5, mode:1 },
+  { id:16, icon:'🕵️', title:'誤入歧途',       desc:'第一次作弊（需開啟作弊模式）', target:1, mode:1 },
+  { id:17, icon:'🤫', title:'神不知鬼不覺',   desc:'一局中成功瞞過電腦作弊 3 次（需開啟作弊模式）', target:1, mode:1 },
+  { id:21, icon:'🪷', title:'出淤泥而不染',   desc:'作弊模式下完成一局，且玩家沒有作弊（需開啟作弊模式）', target:1, mode:1 }
+];
+
+/* =====================================================
+ *  存檔（localStorage，失敗時退回記憶體）
+ * ===================================================== */
+const KEY = { rec:'othello_web_records', stats:'othello_web_stats', theme:'othello_web_theme', set:'othello_web_settings' };
+const mem = {};
+function load(k, def) {
+  try { const s = localStorage.getItem(k); if (s != null) return JSON.parse(s); } catch (e) { if (k in mem) return mem[k]; }
+  return def;
+}
+function save(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+let records = load(KEY.rec, []);
+let stats = Object.assign({ total:0, wins:0, losses:0, draws:0, hardWins:0, lossStreak:0, maxFlip:0, catchCount:0, unlocked:{} }, load(KEY.stats, {}));
+let themeIndex = Math.min(THEMES.length - 1, Math.max(0, load(KEY.theme, 0) | 0));
+const SKINS = [{ id:'space', name:'星空宇宙', icon:'🌙☀️', amb:['✨','⭐','🌟','🪐','☄️','🌙','✨'] }];
+const skinIndex = 0;
+const settings = Object.assign({ hints:true, music:true, sfx:true, cheat:false }, load(KEY.set, {}));
+
+/* =====================================================
+ *  遊戲狀態
+ * ===================================================== */
+let page = 'menu';
+let board = new Int8Array(64);
+let turn = BLACK, gameOver = false;
+let lastMove = -1, placed = -1;
+let message = '';
+let hover = -1;
+let undoBoard = null, undoLast = -1, hasUndo = false;
+let maxBehind20 = false, recorded = false;
+let aiPending = false, aiTimer = 0, aiToken = 0;
+let anims = [], animating = false, animStart = 0, animTotal = 0;
+let particles = [], resultKind = 0, lastFrame = 0;
+const CHEAT_CD = 7;
+let cheatAnim = null, cheatArm = null, playerCooldown = 0, compCooldown = 0, playerMoves = 0, compMoves = 0;
+let playerCheats = 0, compCheats = 0, playerSuccess = 0, playerCheatUsed = false, playerCheatedTurn = false, accusedTurn = false;
+let pendingCompCheat = false, pendingCell = -1;
+let overT0 = 0, fx = [], shakeT0 = -1e9, history = [], undoHist = 0;   // 特效、棋盤震動、比分歷程
+
+const $ = id => document.getElementById(id);
+const cv = $('board'); let ctx = cv.getContext('2d'); const mainCtx = ctx;
+let S = 600, cell = 75, dpr = 1;
+
+/* =====================================================
+ *  規則
+ * ===================================================== */
+const inB = (r, c) => r >= 0 && r < N && c >= 0 && c < N;
+
+function isLegal(b, r, c, p) {
+  if (b[r * 8 + c] !== EMPTY) return false;
+  const o = 3 - p;
+  for (let d = 0; d < 8; d++) {
+    let rr = r + DR[d], cc = c + DC[d], n = 0;
+    while (inB(rr, cc) && b[rr * 8 + cc] === o) { rr += DR[d]; cc += DC[d]; n++; }
+    if (n > 0 && inB(rr, cc) && b[rr * 8 + cc] === p) return true;
+  }
+  return false;
+}
+function flipsOn(b, r, c, p) {
+  const res = [];
+  if (b[r * 8 + c] !== EMPTY) return res;
+  const o = 3 - p;
+  for (let d = 0; d < 8; d++) {
+    const line = [];
+    let rr = r + DR[d], cc = c + DC[d];
+    while (inB(rr, cc) && b[rr * 8 + cc] === o) { line.push(rr * 8 + cc); rr += DR[d]; cc += DC[d]; }
+    if (line.length && inB(rr, cc) && b[rr * 8 + cc] === p) for (const x of line) res.push(x);
+  }
+  return res;
+}
+function applyOn(b, r, c, p, flips) { b[r * 8 + c] = p; for (const i of flips) b[i] = p; }
+function legalOn(b, p) {
+  const list = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (isLegal(b, r, c, p)) list.push(r * 8 + c);
+  return list;
+}
+function hasMoves(b, p) {
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (isLegal(b, r, c, p)) return true;
+  return false;
+}
+function countOn(b, p) { let n = 0; for (let i = 0; i < 64; i++) if (b[i] === p) n++; return n; }
+
+/* =====================================================
+ *  電腦 AI（困難：Alpha-Beta 搜尋；剩 8 格以內搜到終局）
+ * ===================================================== */
+function evaluate(b) {
+  let score = 0;
+  for (let i = 0; i < 64; i++) {
+    if (b[i] === WHITE) score += WEIGHT[i]; else if (b[i] === BLACK) score -= WEIGHT[i];
+  }
+  let mw = 0, mb = 0;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (b[r * 8 + c] !== EMPTY) continue;
+    if (isLegal(b, r, c, WHITE)) mw++;
+    if (isLegal(b, r, c, BLACK)) mb++;
+  }
+  return score + (mw - mb) * 8;
+}
+function search(b, depth, alpha, beta, player) {
+  const moves = legalOn(b, player);
+  if (moves.length === 0) {
+    const opp = 3 - player;
+    if (!hasMoves(b, opp)) return (countOn(b, WHITE) - countOn(b, BLACK)) * 1000;
+    return search(b, depth, alpha, beta, opp);
+  }
+  if (depth <= 0) return evaluate(b);
+  moves.sort((x, y) => WEIGHT[y] - WEIGHT[x]);
+  const maximizing = player === WHITE;
+  let best = maximizing ? -INF : INF;
+  for (const m of moves) {
+    const nb = new Int8Array(b), r = (m >> 3), c = m & 7;
+    applyOn(nb, r, c, player, flipsOn(nb, r, c, player));
+    const v = search(nb, depth - 1, alpha, beta, 3 - player);
+    if (maximizing) { if (v > best) best = v; if (best > alpha) alpha = best; }
+    else { if (v < best) best = v; if (best < beta) beta = best; }
+    if (beta <= alpha) break;
+  }
+  return best;
+}
+function chooseMoveHard(b) {
+  const moves = legalOn(b, WHITE);
+  if (!moves.length) return -1;
+  const empties = 64 - countOn(b, BLACK) - countOn(b, WHITE);
+  const depth = empties <= 8 ? empties : 5;
+  moves.sort((a, c) => WEIGHT[c] - WEIGHT[a]);
+  let bestVal = -INF, bestMoves = [];
+  for (const m of moves) {
+    const nb = new Int8Array(b), r = m >> 3, c = m & 7;
+    applyOn(nb, r, c, WHITE, flipsOn(nb, r, c, WHITE));
+    const alpha = bestMoves.length > 0 ? bestVal - 1 : -INF;
+    const v = search(nb, depth - 1, alpha, INF, BLACK);
+    if (v > bestVal) { bestVal = v; bestMoves = [m]; }
+    else if (v === bestVal) bestMoves.push(m);
+  }
+  return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+}
+
+/* =====================================================
+ *  音效（WebAudio 即時合成，不需要外部檔案）
+ * ===================================================== */
+const SR = 22050;
+let actx = null, bgmBuf = null, bgmSrc = null, bgmGain = null, sfxGain = null;
+const sfxBufs = {};
+
+function ensureAudio() {
+  if (!actx) {
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      bgmGain = actx.createGain(); bgmGain.gain.value = 0.35; bgmGain.connect(actx.destination);
+      sfxGain = actx.createGain(); sfxGain.gain.value = 0.8;  sfxGain.connect(actx.destination);
+    } catch (e) { actx = null; }
+  }
+  if (actx && actx.state === 'suspended') actx.resume();
+  return !!actx;
+}
+function mkBuf(sec, fill) {
+  const n = Math.floor(sec * SR), b = actx.createBuffer(1, n, SR), d = b.getChannelData(0);
+  fill(d, n);
+  return b;
+}
+function addNote(d, start, freq, dur, vol, decay) {
+  const s0 = Math.floor(start * SR), n = Math.floor(dur * SR);
+  for (let i = 0; i < n && s0 + i < d.length; i++) {
+    const t = i / SR;
+    let env = Math.min(1, t / 0.01) * Math.exp(-t * decay);
+    if (t > dur - 0.05) env *= Math.max(0, (dur - t) / 0.05);
+    d[s0 + i] += (Math.sin(2 * Math.PI * freq * t) + 0.25 * Math.sin(4 * Math.PI * freq * t)) * env * vol / 32768;
+  }
+}
+function buildSounds() {
+  if (sfxBufs.place) return;
+  sfxBufs.place = mkBuf(0.14, (d, n) => { for (let i = 0; i < n; i++) { const t = i / SR; d[i] = (Math.sin(2*Math.PI*170*t)*0.8 + (Math.random()-0.5)*0.6) * Math.exp(-t*45) * 0.43; } });
+  sfxBufs.flip  = mkBuf(0.07, (d, n) => { for (let i = 0; i < n; i++) { const t = i / SR; d[i] = (Math.sin(2*Math.PI*1100*t)*0.6 + Math.sin(2*Math.PI*420*t)*0.4) * Math.exp(-t*70) * 0.21; } });
+  sfxBufs.pass  = mkBuf(0.5, d => { addNote(d, 0, 600, 0.18, 9000, 8); addNote(d, 0.18, 450, 0.25, 9000, 8); });
+  sfxBufs.win   = mkBuf(1.3, d => { [523,659,784,1047].forEach((f, i) => addNote(d, i * 0.15, f, 0.6, 8000, 3)); });
+  sfxBufs.ach   = mkBuf(1.4, d => { [659,784,1047,1319,1568].forEach((f, i) => { addNote(d, i * 0.09, f, 0.7, 5200, 4.5); addNote(d, i * 0.09, f * 2, 0.5, 1800, 7); }); });
+  sfxBufs.lose  = mkBuf(1.6, d => { [392,330,262,196].forEach((f, i) => addNote(d, i * 0.25, f, 0.6, 8000, 3)); });
+  // 輕柔鋼琴／音樂盒風格：C - G/B - Am - F 循環，16 秒一圈，帶回音
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const prog = [
+    { bass: 48, pad: [60, 64, 67], mel: [76, 79, 74, 72, 74, 67, 71, 72] },
+    { bass: 43, pad: [59, 62, 67], mel: [74, 71, 74, 79, 78, 74, 71, 67] },
+    { bass: 45, pad: [57, 60, 64], mel: [72, 76, 79, 76, 81, 79, 76, 72] },
+    { bass: 41, pad: [57, 60, 65], mel: [77, 76, 72, 69, 72, 76, 72, 69] }
+  ];
+  const bell = (d, t0, m, dur, vol) => {
+    const f = hz(m), s0 = Math.floor(t0 * SR), n = Math.floor(dur * SR);
+    for (let i = 0; i < n && s0 + i < d.length; i++) {
+      const t = i / SR, env = Math.min(1, t / 0.006) * Math.exp(-t * 2.6);
+      d[s0 + i] += (Math.sin(2*Math.PI*f*t) + 0.35*Math.sin(4*Math.PI*f*t)*Math.exp(-t*6) + 0.12*Math.sin(6*Math.PI*f*t)*Math.exp(-t*10)) * env * vol / 32768;
+    }
+  };
+  const swell = (d, t0, m, dur, vol) => {
+    const f = hz(m), s0 = Math.floor(t0 * SR), n = Math.floor(dur * SR);
+    for (let i = 0; i < n && s0 + i < d.length; i++) {
+      const t = i / SR, env = Math.pow(Math.sin(Math.PI * t / dur), 2);
+      d[s0 + i] += (Math.sin(2*Math.PI*f*t) + Math.sin(2*Math.PI*f*1.004*t)) * 0.5 * env * vol / 32768;
+    }
+  };
+  bgmBuf = mkBuf(16, d => {
+    prog.forEach((c, k) => {
+      const t0 = k * 4;
+      bell(d, t0, c.bass, 3.8, 5200);
+      c.pad.forEach(m => { swell(d, t0, m - 12, 4.2, 2800); swell(d, t0, m, 4.2, 1300); });
+      c.mel.forEach((m, j) => { if (j % 2 === 0) bell(d, t0 + j * 0.5, m + (j % 4 === 0 ? 0 : 12), 2.4, 2300); });
+    });
+    // 簡單回音
+    const dl = Math.floor(0.5 * SR);
+    for (let i = d.length - 1; i >= dl; i--) d[i] += d[i - dl] * 0.42;
+    for (let i = 0; i < dl; i++) d[i] += d[d.length - dl + i] * 0.42;   // 讓循環銜接自然
+    let mx = 0; for (let i = 0; i < d.length; i++) mx = Math.max(mx, Math.abs(d[i]));
+    if (mx > 0.9) for (let i = 0; i < d.length; i++) d[i] *= 0.9 / mx;
+  });
+}
+function playSfx(name) {
+  if (!settings.sfx || !ensureAudio()) return;
+  buildSounds();
+  const s = actx.createBufferSource(); s.buffer = sfxBufs[name]; s.connect(sfxGain); s.start();
+}
+function startBgm() {
+  if (!settings.music || !ensureAudio()) return;
+  buildSounds(); stopBgm();
+  bgmSrc = actx.createBufferSource(); bgmSrc.buffer = bgmBuf; bgmSrc.loop = true; bgmSrc.connect(bgmGain); bgmSrc.start();
+}
+function stopBgm() { if (bgmSrc) { try { bgmSrc.stop(); } catch (e) {} bgmSrc.disconnect(); bgmSrc = null; } }
+
+/* =====================================================
+ *  成就與通知
+ * ===================================================== */
+const toastQueue = []; let toastBusy = false;
+function unlock(id) {
+  if (stats.unlocked[id]) return;
+  const def = ACHIEVEMENTS.find(x => x.id === id);
+  if (!def || (def.mode || 0) !== (settings.cheat ? 1 : 0)) return;   // 作弊成就只能在作弊模式解鎖，一般成就只能在一般模式解鎖
+  stats.unlocked[id] = Date.now();
+  save(KEY.stats, stats);
+  const a = ACHIEVEMENTS.find(x => x.id === id);
+  if (a) { toastQueue.push(a); runToasts(); }
+}
+function runToasts() {
+  if (toastBusy || !toastQueue.length) return;
+  toastBusy = true;
+  const a = toastQueue.shift();
+  playSfx('ach');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = '<div class="ico">⭐</div><div><b></b><span></span></div>';
+  el.querySelector('b').textContent = '成就解鎖：' + a.title;
+  el.querySelector('span').textContent = a.desc;
+  $('toasts').appendChild(el);
+  setTimeout(() => el.classList.add('out'), 2700);
+  setTimeout(() => { el.remove(); toastBusy = false; runToasts(); }, 3200);
+}
+function achProgress(id) {
+  switch (id) {
+    case 1: return Math.min(stats.wins, 1);
+    case 2: return Math.min(stats.losses, 1);
+    case 5: return stats.draws;
+    case 8: return stats.hardWins;
+    case 9: return stats.lossStreak;
+    case 13: return stats.total;
+    case 15: return stats.catchCount;
+    default: return stats.unlocked[id] ? 1 : 0;
+  }
+}
+
+/* =====================================================
+ *  對局流程
+ * ===================================================== */
+function resetGame() {
+  clearTimeout(aiTimer); aiToken++; aiPending = false;
+  if (aiWorker) { try { aiWorker.terminate(); } catch (e) {} aiWorker = null; }
+  animating = false; anims = []; placed = -1;
+  particles = []; resultKind = 0; fx = []; shakeT0 = -1e9; history = [{ b:2, w:2 }];
+  board = new Int8Array(64);
+  board[3*8+3] = WHITE; board[4*8+4] = WHITE; board[3*8+4] = BLACK; board[4*8+3] = BLACK;
+  turn = BLACK; gameOver = false; recorded = false;
+  hasUndo = false; undoBoard = null; lastMove = -1; message = ''; maxBehind20 = false; hover = -1;
+  cheatAnim = null; cheatArm = null; playerCooldown = 0; compCooldown = 0; playerMoves = 0; compMoves = 0;
+  playerCheats = 0; compCheats = 0; playerSuccess = 0; playerCheatUsed = false; playerCheatedTurn = false; accusedTurn = false;
+  pendingCompCheat = false; pendingCell = -1;
+  if (page === 'game') startBgm();
+  updateUI();
+}
+function humanTurn() { return page === 'game' && !gameOver && !animating && !cheatAnim && !aiPending && turn === BLACK; }
+function canUndo() { return page === 'game' && hasUndo && !animating && !cheatAnim && !aiPending; }
+
+function playMove(r, c, p) {
+  const flips = flipsOn(board, r, c, p);
+  if (p === BLACK) {
+    if (flips.length >= 5) unlock(10);
+    if (flips.length > stats.maxFlip) { stats.maxFlip = flips.length; save(KEY.stats, stats); }
+  }
+  anims = []; let maxDelay = 0;
+  for (const i of flips) {
+    const dist = Math.max(Math.abs((i >> 3) - r), Math.abs((i & 7) - c));
+    const delay = LAND_MS + dist * STEP_MS;
+    if (delay > maxDelay) maxDelay = delay;
+    anims.push({ i, from: 3 - p, to: p, delay, sounded: false });
+  }
+  applyOn(board, r, c, p, flips);
+  lastMove = r * 8 + c; placed = lastMove;
+  if (countOn(board, WHITE) - countOn(board, BLACK) >= 20) maxBehind20 = true;
+  animStart = performance.now(); animTotal = maxDelay + FLIP_MS; animating = true;
+  history.push({ b: countOn(board, BLACK), w: countOn(board, WHITE) });
+  const gx = c + 0.5, gy = r + 0.5, tl = animStart + LAND_MS, pal = PAL[p];
+  {                                              // 彗星（月亮）／火球（太陽）從棋盤外劃進來
+    const down = r < 3, bend = (Math.random() - 0.5) * 0.9 + (p === WHITE ? 0.4 : -0.4);
+    const ang = down ? Math.PI / 2 - bend : -Math.PI / 2 + bend;
+    fx.push({ k:'comet', x:gx, y:gy, ang, t0:animStart, dur:LAND_MS, p });
+  }
+  fx.push({ k:'ring', x:gx, y:gy, t0:tl, dur:650, p });
+  fx.push({ k:'ring', x:gx, y:gy, t0:tl + 130, dur:650, p });
+  for (let i = 0; i < 12; i++) {                 // 落地的星塵
+    const ang = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 1.6;
+    fx.push({ k:'spark', x:gx, y:gy, vx:Math.cos(ang) * sp, vy:Math.sin(ang) * sp, t0:tl, dur:500 + Math.random() * 300, color:pal.sparks[i % pal.sparks.length], size:0.7 + Math.random() * 0.5 });
+  }
+  if (r % 7 === 0 && c % 7 === 0) {              // 佔領角落：超新星爆發 + 棋盤震動
+    shakeT0 = tl;
+    fx.push({ k:'ring', x:gx, y:gy, t0:tl + 60, dur:900, p, big:true });
+    fx.push({ k:'flare', x:gx, y:gy, t0:tl, dur:900, p });
+    for (let i = 0; i < 40; i++) {
+      const ang = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 5;
+      fx.push({ k:'spark', x:gx, y:gy, vx:Math.cos(ang) * sp, vy:Math.sin(ang) * sp, t0:tl, dur:900 + Math.random() * 400, color:pal.sparks[i % pal.sparks.length], size:1 + Math.random() * 1.6 });
+    }
+    message = '佔領角落！';
+  }
+  setTimeout(() => playSfx('place'), LAND_MS);
+  updateUI();
+}
+function afterMove() {
+  const mover = turn, next = 3 - turn;
+  if (mover === BLACK) playerMoves++; else compMoves++;
+  if (settings.cheat) {
+    if (mover === BLACK) { if (playerCooldown > 0) playerCooldown--; pendingCompCheat = false; }
+    else if (compCooldown > 0) compCooldown--;
+  }
+  if (hasMoves(board, next)) { turn = next; message = ''; }
+  else if (hasMoves(board, turn)) {
+    message = (next === BLACK ? '玩家' : '電腦') + '無處可下，跳過！繼續由' + (turn === BLACK ? '玩家' : '電腦') + '下棋';
+    playSfx('pass');
+  } else { gameOver = true; message = ''; onGameOver(); }
+  if (!gameOver && turn === BLACK) {
+    playerCheatedTurn = false; accusedTurn = false;
+    if (mover === WHITE) tryComputerCheat();
+  }
+  if (!gameOver && turn === WHITE) scheduleAI();
+  updateUI();
+}
+
+/* =====================================================
+ *  作弊模式
+ * ===================================================== */
+function detectChance(n, victims, first) {
+  if (first || victims < 5 || n >= 6) return 1.0;
+  const table = [0, 0.10, 0.10, 0.30, 0.50, 0.70, 0.90];
+  const p = table[Math.max(1, n)] * 0.85;                       // 困難難度：電腦較容易發現
+  const bonus = victims < 8 ? 0.30 : victims < 12 ? 0.15 : victims < 16 ? 0.08 : 0;
+  return Math.min(1, p + bonus);
+}
+function startCheatAnim(i, from, to, onDone) {
+  cheatAnim = { i, from, to, t0: performance.now(), onDone };
+  playSfx('flip');
+  for (let q = 0; q < 8; q++) {
+    const ang = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 1.6;
+    fx.push({ k:'spark', x:(i & 7) + 0.5, y:(i >> 3) + 0.5, vx:Math.cos(ang) * sp, vy:Math.sin(ang) * sp - 0.4, t0:performance.now(), dur:600, color:to === EMPTY ? '#b0b0b0' : '#c07cff', size:0.9 });
+  }
+  updateUI();
+}
+function playerCheat(i, flip) {
+  if (!settings.cheat || !humanTurn() || i < 0) return;
+  const warn = m => { message = m; updateUI(); };
+  if (playerCooldown > 0) return warn('目前不能作弊，還有' + Math.min(playerCooldown, CHEAT_CD) + '回合');
+  if (playerCheatedTurn) return warn('這回合已經作弊過了');
+  if (board[i] !== WHITE) return warn('只能對電腦的棋子作弊');
+  const victims = countOn(board, WHITE), first = playerMoves === 0;
+  const fin = flip ? BLACK : EMPTY;
+  board[i] = fin;
+  if (!hasMoves(board, BLACK)) { board[i] = WHITE; return warn('這樣作弊會讓你無處可下，請換一顆棋子'); }
+  playerCheatedTurn = true; playerCheatUsed = true; playerCheats++;
+  unlock(16);
+  if (playerCheats >= 5) unlock(14);
+  const caught = Math.random() < detectChance(playerCheats, victims, first), n = playerCheats;
+  message = ''; hover = -1;
+  startCheatAnim(i, WHITE, fin, () => {
+    if (caught) {
+      board[i] = WHITE; playerCooldown = CHEAT_CD + 1;
+      message = '被電腦抓到作弊！棋子已復原，' + CHEAT_CD + '回合不能作弊';
+      playSfx('pass');
+      startCheatAnim(i, fin, WHITE, null);
+    } else {
+      message = (flip ? '你偷偷翻面了一顆棋子' : '你偷走了一顆棋子') + '（第 ' + n + ' 次作弊）';
+      playerSuccess++;
+      if (playerSuccess >= 3) unlock(17);
+    }
+  });
+}
+function catchCheat() {
+  if (!settings.cheat || !humanTurn()) return;
+  if (accusedTurn) { message = '這回合已經抓過了'; updateUI(); return; }
+  accusedTurn = true;
+  if (pendingCompCheat) {
+    const i = pendingCell, cur = board[i];
+    board[i] = BLACK; pendingCompCheat = false; compCooldown = CHEAT_CD + 1;
+    message = '抓到電腦作弊！棋子已復原，電腦' + CHEAT_CD + '回合不能作弊';
+    playSfx('pass');
+    stats.catchCount++; save(KEY.stats, stats);
+    if (stats.catchCount >= 5) unlock(15);
+    startCheatAnim(i, cur, BLACK, () => { ensureHumanCanMove(); });
+  } else message = '沒有抓到作弊';
+  updateUI();
+}
+function ensureHumanCanMove() {
+  if (gameOver || turn !== BLACK || hasMoves(board, BLACK)) return;
+  if (hasMoves(board, WHITE)) { message += '　玩家無處可下，跳過！'; turn = WHITE; scheduleAI(); }
+  else { gameOver = true; onGameOver(); }
+}
+function tryComputerCheat() {
+  if (!settings.cheat || gameOver || turn !== BLACK || compCooldown > 0) return;
+  if (Math.random() >= 0.25) return;                             // 困難：每回合 25% 機率想作弊
+  let pick = null;
+  for (let i = 0; i < 64; i++) {
+    if (board[i] !== BLACK) continue;
+    for (let type = 0; type < 2; type++) {                      // 0=翻成白色  1=偷走
+      const t = new Int8Array(board); t[i] = type === 0 ? WHITE : EMPTY;
+      if (!hasMoves(t, BLACK)) continue;                        // 作弊後玩家仍須有地方可下
+      const v = evaluate(t);
+      if (!pick || v > pick.v) pick = { i, type, v };
+    }
+  }
+  if (!pick) return;
+  const fin = pick.type === 0 ? WHITE : EMPTY;
+  board[pick.i] = fin; pendingCompCheat = true; pendingCell = pick.i; compCheats++;
+  startCheatAnim(pick.i, BLACK, fin, null);
+}
+let aiWorker = null, aiRes = null, aiTimeUp = false;
+function makeWorker() {
+  if (aiWorker) return aiWorker;
+  try {
+    const fns = [isLegal, flipsOn, applyOn, legalOn, hasMoves, countOn, evaluate, search, chooseMoveHard].map(f => f.toString()).join('\n');
+    const src = 'const N=8,EMPTY=0,BLACK=1,WHITE=2,INF=' + INF + ';const DR=' + JSON.stringify(DR) + ',DC=' + JSON.stringify(DC) +
+      ';const WEIGHT=new Int16Array(' + JSON.stringify(Array.from(WEIGHT)) + ');const inB=' + inB.toString() + ';\n' + fns +
+      '\nonmessage=e=>postMessage({t:e.data.t,m:chooseMoveHard(new Int8Array(e.data.b))});';
+    aiWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    aiWorker.onmessage = e => { if (e.data.t !== aiToken) return; aiRes = e.data.m; finishAI(e.data.t); };
+    aiWorker.onerror = () => { try { aiWorker.terminate(); } catch (x) {} aiWorker = null; };
+  } catch (e) { aiWorker = null; }
+  return aiWorker;
+}
+function finishAI(token) {
+  if (token !== aiToken || !aiTimeUp || aiRes === null) return;
+  const m = aiRes; aiRes = null; aiPending = false;
+  if (m < 0 || gameOver || turn !== WHITE) { updateUI(); return; }
+  playMove(m >> 3, m & 7, WHITE);
+}
+function scheduleAI() {
+  aiPending = true;
+  const token = ++aiToken;
+  aiRes = null; aiTimeUp = false;
+  clearTimeout(aiTimer);
+  aiTimer = setTimeout(() => { if (token !== aiToken) return; aiTimeUp = true; finishAI(token); }, AI_DELAY);
+  const w = makeWorker();
+  if (w) w.postMessage({ t: token, b: board });
+  else setTimeout(() => { if (token !== aiToken) return; aiRes = chooseMoveHard(board); finishAI(token); }, 30);
+}
+function onGameOver() {
+  stopBgm(); overT0 = performance.now();
+  const b = countOn(board, BLACK), w = countOn(board, WHITE);
+  const res = b > w ? 1 : (b < w ? -1 : 0);
+  startResultEffect(res);
+  if (!recorded) {
+    recorded = true;
+    records.push({ time: Date.now(), level: '困難', result: res, b, w, mode: settings.cheat ? '作弊模式' : '一般模式' });
+    save(KEY.rec, records);
+    if (settings.cheat) { if (!playerCheatUsed) unlock(21); save(KEY.stats, stats); } else {   // 作弊模式的對局不計入一般統計
+    stats.total++;
+    if (res > 0) {
+      stats.wins++; stats.lossStreak = 0; stats.hardWins++;
+      unlock(1);
+      if (stats.hardWins >= 5) unlock(8);
+      if (w === 0) unlock(3);
+      if (maxBehind20) unlock(12);
+    } else if (res < 0) {
+      stats.losses++; stats.lossStreak++;
+      unlock(2);
+      if (stats.lossStreak >= 10) unlock(9);
+      if (b === 0) unlock(4);
+    } else { stats.draws++; stats.lossStreak = 0; }
+    if (stats.draws >= 5) unlock(5);
+    if (board[0] === BLACK && board[7] === BLACK && board[56] === BLACK && board[63] === BLACK) unlock(11);
+    if (stats.total >= 50) unlock(13);
+    save(KEY.stats, stats);
+    }
+  }
+  playSfx(res > 0 ? 'win' : res < 0 ? 'lose' : 'pass');
+}
+function doUndo() {
+  if (!canUndo()) return;
+  board = new Int8Array(undoBoard); history.length = undoHist; fx = []; lastMove = undoLast; turn = BLACK; placed = -1; hover = -1; hasUndo = false; pendingCompCheat = false; playerCheatedTurn = false;
+  message = '已悔棋，請重新下這一步';
+  if (gameOver) {
+    gameOver = false; particles = []; resultKind = 0;
+    if (recorded) { records.pop(); save(KEY.rec, records); recorded = false; }
+    startBgm();
+  }
+  playSfx('pass'); updateUI();
+}
+const CHEAT_HELP = '作弊模式顧名思義就是可以作弊 ;)。開啟後玩家和電腦都可以作弊：\n\n' +
+  '‧ 快速點兩下左鍵：把電腦的一顆棋子翻面。\n‧ 按右鍵：偷走電腦的一顆棋子。\n' +
+  '‧ 一回合只能作弊一次，電腦也會偷偷作弊。\n' +
+  '‧ 按「抓作弊」可以抓電腦剛剛的作弊。\n‧ 被抓到會復原，並且 7 回合不能作弊。\n' +
+  '‧ 被發現的機率隨次數增加：第 6 次一定被發現；棋子越少越容易被發現。\n‧ 作弊模式不會解鎖一般成就，作弊成就只能在作弊模式解鎖。';
+function startGame() {
+  ensureAudio(); showPage('game'); resetGame();
+  if (settings.cheat) confirmBox(CHEAT_HELP, null, true);
+}
+function endGame() {
+  const go = () => { showPage('menu'); resetGame(); };
+  if (!gameOver && lastMove >= 0) confirmBox('確定要結束遊戲並回到主選單嗎？\n（尚未結束的對局不會記錄）', go);
+  else go();
+}
+
+/* =====================================================
+ *  畫面切換與介面更新
+ * ===================================================== */
+function showPage(p) {
+  page = p; hover = -1;
+  document.querySelectorAll('.page').forEach(el => el.classList.toggle('active', el.id === 'page-' + p));
+  if (p !== 'game') stopBgm();
+  if (p === 'records') renderRecords();
+  if (p === 'achievements') { achTab = settings.cheat ? 1 : 0; renderAchievements(); }
+  if (p === 'theme') renderThemes();
+  window.scrollTo(0, 0);
+  if (p === 'game') requestAnimationFrame(resizeCanvas);
+  updateUI();
+}
+function updateUI() {
+  if (page !== 'game') return;
+  $('scoreB').textContent = '玩家 × ' + countOn(board, BLACK);
+  $('scoreW').textContent = '電腦 × ' + countOn(board, WHITE);
+  $('turnText').textContent = gameOver ? '遊戲結束' : (turn === WHITE ? '電腦思考中…' : '輪到：玩家');
+  $('msg').textContent = message;
+  $('btnUndo').disabled = !canUndo();
+  const set = (id, label, on) => { const b = $(id); b.textContent = label + (on ? '開' : '關'); b.classList.toggle('on', on); };
+  set('btnHint', '落子提示：', settings.hints);
+  set('btnMusic', '背景音樂：', settings.music);
+  set('btnSfx', '音效：', settings.sfx);
+  const ch = settings.cheat;
+  $('cheatBox').style.display = ch ? 'flex' : 'none';
+  $('sideMode').textContent = '模式：' + (ch ? '作弊模式' : '一般模式');
+  if (ch) {
+    const ok = humanTurn();
+    $('btnCatch').disabled = !ok || accusedTurn;
+    $('cheatInfo').innerHTML = '我的冷卻回合：' + Math.min(playerCooldown, CHEAT_CD);
+  }
+}
+function updateMenu() {
+  $('btnMode').textContent = '遊戲模式：' + (settings.cheat ? '作弊模式' : '一般模式');
+  $('btnMode').classList.toggle('on', settings.cheat);
+  $('menuMode').textContent = settings.cheat ? '作弊模式' : '一般模式';
+}
+
+/* ---------- 紀錄 ---------- */
+const pad = n => String(n).padStart(2, '0');
+function fmtTime(t) { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + '  ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+function renderRecords() {
+  const wrap = $('recWrap');
+  if (!records.length) {
+    $('recSummary').textContent = '';
+    wrap.innerHTML = '<div class="empty">目前還沒有紀錄，去下一局吧！</div>';
+    $('btnClearRec').disabled = true; return;
+  }
+  $('btnClearRec').disabled = false;
+  const win = records.filter(r => r.result > 0).length, lose = records.filter(r => r.result < 0).length, draw = records.length - win - lose;
+  $('recSummary').textContent = '總場次 ' + records.length + '　勝 ' + win + '　負 ' + lose + '　平 ' + draw + '　勝率 ' + Math.floor(win * 100 / records.length) + '%';
+  let html = '<table class="rec"><thead><tr><th>時間</th><th>難度</th><th>結果</th><th>比數</th><th>模式</th></tr></thead><tbody>';
+  for (let i = records.length - 1; i >= 0; i--) {
+    const r = records[i];
+    const cls = r.result > 0 ? 'win' : r.result < 0 ? 'lose' : 'draw';
+    html += '<tr><td>' + fmtTime(r.time) + '</td><td>' + r.level + '</td><td class="' + cls + '">' + (r.result > 0 ? '勝利' : r.result < 0 ? '落敗' : '平手') + '</td><td>玩家 ' + r.b + ' : ' + r.w + ' 電腦</td><td>' + (r.mode || '一般模式') + '</td></tr>';
+  }
+  wrap.innerHTML = html + '</tbody></table>';
+}
+
+/* ---------- 成就 ---------- */
+let achTab = settings.cheat ? 1 : 0;
+function renderAchievements() {
+  const list = ACHIEVEMENTS.filter(a => (a.mode || 0) === achTab);
+  const got = list.filter(a => stats.unlocked[a.id]).length;
+  document.querySelectorAll('#achTabs .btn').forEach(b => b.classList.toggle('primary', +b.dataset.tab === achTab));
+  $('achText').textContent = (achTab ? '作弊模式' : '一般模式') + '　已解鎖 ' + got + ' / ' + list.length + '（' + Math.floor(got * 100 / list.length) + '%）' +
+    (achTab ? '　※ 只能在作弊模式解鎖' : '　※ 只能在一般模式解鎖');
+  $('achBar').style.width = (got * 100 / list.length) + '%';
+  $('achGrid').innerHTML = list.map(a => {
+    const ok = !!stats.unlocked[a.id];
+    const prog = Math.min(a.target, achProgress(a.id));
+    const bar = a.target > 1
+      ? '<div class="bar" style="height:8px"><i style="width:' + (prog * 100 / a.target) + '%"></i></div><div class="pg">進度 ' + prog + ' / ' + a.target + '</div>' : '';
+    const when = ok ? '<div class="pg">解鎖於 ' + fmtTime(stats.unlocked[a.id]) + '</div>' : '';
+    return '<div class="ach' + (ok ? ' got' : '') + '"><div class="ico">' + a.icon + '</div><div><div class="tt">' + a.title + '</div><div class="ds">' + a.desc + '</div>' + bar + when + '</div></div>';
+  }).join('');
+}
+
+/* ---------- 主題 ---------- */
+function applyTheme() {
+  const t = THEMES[themeIndex], root = document.documentElement.style;
+  ['bg','halo','text','accent','btn','primary','on','secondary','panel','edge','card','surface','stripe','muted'].forEach(k => root.setProperty('--' + k, t[k]));
+  let meta = document.querySelector('meta[name=theme-color]');
+  if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
+  meta.content = t.bg;
+}
+function renderThemes() {
+  $('themeNow').textContent = '目前主題：' + THEMES[themeIndex].name;
+  $('themeGrid').innerHTML = THEMES.map((t, i) =>
+    '<div class="theme-card' + (i === themeIndex ? ' sel' : '') + '" data-theme="' + i + '"><div class="nm" style="background:' + t.btn + '">' + (i === themeIndex ? '✔ ' : '') + t.name + '</div>' +
+    '<div class="sw">' + [t.bg, t.b2, t.primary, t.accent, t.btn].map(c => '<i style="background:' + c + '"></i>').join('') + '</div></div>').join('');
+}
+
+/* ---------- 對話框 ---------- */
+let modalYes = null;
+function confirmBox(text, onYes, alertOnly) {
+  $('modalText').textContent = text; modalYes = onYes;
+  $('modalNo').style.display = alertOnly ? 'none' : ''; $('modalYes').textContent = alertOnly ? '知道了' : '確定';
+  $('modal').classList.add('show');
+}
+function closeModal() { $('modal').classList.remove('show'); modalYes = null; }
+
+/* =====================================================
+ *  繪製
+ * ===================================================== */
+function resizeCanvas() {
+  const rect = cv.getBoundingClientRect();
+  if (rect.width < 10) return;
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width === Math.round(rect.width * dpr) && Math.abs(S - rect.width) < 0.01) return;
+  S = rect.width; cell = S / N;
+  cv.width = Math.round(S * dpr); cv.height = Math.round(S * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function discAt(i, now) {
+  // 回傳 { color, rw, rh, lift } 或 null
+  const ca = cheatAnim && cheatAnim.i === i ? cheatAnim : null;
+  let v = board[i];
+  if (ca) v = ca.from !== EMPTY ? ca.from : ca.to;
+  if (v === EMPTY) return null;
+  const rad = cell / 2 - cell / 12;
+  let rw = rad, rh = rad, lift = 0, color = v, shine = 0;
+  if (ca) {
+    const p = Math.max(0, Math.min(1, (now - ca.t0) / FLIP_MS));
+    if (ca.from === EMPTY) { rw = rad * p; rh = rad * p; color = ca.to; }                    // 憑空出現
+    else if (ca.to === EMPTY) { rw = rad * (1 - p); rh = rad * (1 - p); lift = Math.sin(Math.PI * p) * cell * 0.1; color = ca.from; }   // 被偷走
+    else {                                                                                     // 偷偷翻面
+      rw = rad * Math.abs(Math.cos(Math.PI * p)); rh = rad * (1 + 0.10 * Math.sin(Math.PI * p));
+      lift = Math.sin(Math.PI * p) * cell * 0.07; shine = Math.sin(Math.PI * p); color = p < 0.5 ? ca.from : ca.to;
+    }
+    return { color, rw, rh, lift, shine };
+  }
+  if (animating) {
+    const a = anims.find(x => x.i === i);
+    if (a) {
+      const p = (now - animStart - a.delay) / FLIP_MS;
+      if (p <= 0) color = a.from;
+      else if (p >= 1) color = a.to;
+      else {
+        rw = rad * Math.abs(Math.cos(Math.PI * p));
+        rh = rad * (1 + 0.10 * Math.sin(Math.PI * p));
+        lift = Math.sin(Math.PI * p) * cell * 0.07;
+        shine = Math.sin(Math.PI * p);
+        color = p < 0.5 ? a.from : a.to;
+      }
+    } else if (i === placed) {
+      const q = (now - animStart - LAND_MS) / PLACE_MS;
+      if (q <= 0) return null;
+      const s = (0.35 + 0.65 * Math.min(1, q)) * (q < 1 ? 1 + 0.14 * Math.sin(Math.PI * q) : 1);
+      rw = rad * s; rh = rad * s;
+    }
+  }
+  return { color, rw, rh, lift, shine };
+}
+let boardLayer = null;
+function circ(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); }
+function rg(x, y, r0, r1, stops) { const g = ctx.createRadialGradient(x, y, r0, 0, 0, r1); stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c)); return g; }
+function drawSkinDisc(color, R, id) {
+  if (id === 'wafu') {
+    if (color === BLACK) {                       // 黑石
+      circ(0, 0, R); ctx.fillStyle = rg(-R * .3, -R * .35, R * .05, R, ['#6a6a6a', '#262626', '#000']); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.beginPath(); ctx.ellipse(-R * .3, -R * .42, R * .3, R * .14, -0.5, 0, 7); ctx.fill();
+    } else {                                     // 貝殼
+      circ(0, 0, R); ctx.fillStyle = rg(-R * .3, -R * .35, R * .05, R, ['#fffdf5', '#f0e7d3', '#cdbf9f']); ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#b8a888'; ctx.stroke();
+      ctx.save(); circ(0, 0, R - 1); ctx.clip();
+      ctx.strokeStyle = 'rgba(160,135,95,.45)'; ctx.lineWidth = Math.max(1, R * .05);
+      for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(0, R * .9); ctx.quadraticCurveTo(i * R * .28, 0, i * R * .46, -R); ctx.stroke(); }
+      ctx.restore();
+    }
+  } else if (id === 'space') {
+    if (color === BLACK) {                       // 月亮
+      circ(0, 0, R); ctx.fillStyle = rg(-R * .3, -R * .3, R * .05, R, ['#e8edfb', '#9aa8cc', '#56608a']); ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#2a3566'; ctx.stroke();
+      ctx.fillStyle = 'rgba(40,50,100,.28)';
+      [[-.3, -.25, .2], [.28, .1, .26], [-.05, .5, .14], [.35, -.45, .1]].forEach(([x, y, r]) => { circ(x * R, y * R, r * R); ctx.fill(); });
+    } else {                                     // 太陽
+      circ(0, 0, R); ctx.fillStyle = rg(0, 0, R * .5, R, ['rgba(255,170,0,.4)', 'rgba(255,170,0,0)']); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,140,0,.9)'; ctx.lineWidth = Math.max(1.5, R * .08); ctx.lineCap = 'round';
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; ctx.beginPath(); ctx.moveTo(Math.cos(a) * R * .78, Math.sin(a) * R * .78); ctx.lineTo(Math.cos(a) * R * .98, Math.sin(a) * R * .98); ctx.stroke(); }
+      circ(0, 0, R * .75); ctx.fillStyle = rg(-R * .2, -R * .2, R * .05, R * .75, ['#fffbd0', '#ffd54f', '#ff9800']); ctx.fill();
+    }
+  } else {                                       // pets
+    circ(0, 0, R); ctx.fillStyle = color === BLACK ? '#ffb74d' : '#81d4fa'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = color === BLACK ? '#e65100' : '#0277bd'; ctx.stroke();
+    ctx.font = Math.round(R * 1.25) + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
+    ctx.fillText(color === BLACK ? '🐱' : '🐶', 0, R * .07);
+  }
+}
+function drawBoardBg(t, now, sc) {
+  const id = SKINS[skinIndex].id;
+  if (id === 'wafu') {
+    ctx.fillStyle = '#e0b878'; ctx.fillRect(0, 0, S, S);
+    ctx.strokeStyle = 'rgba(120,80,30,.13)'; ctx.lineWidth = 1.2;
+    for (let i = 0; i < 34; i++) { const y = i * S / 34; ctx.beginPath(); ctx.moveTo(0, y); for (let x = 0; x <= S; x += S / 12) ctx.lineTo(x, y + Math.sin(x * .02 + i * 1.7) * 3 * sc); ctx.stroke(); }
+    return { line: '#5a3d1a', lw: 1.6, dot: '#5a3d1a', dots: true, hover: 'rgba(255,255,255,.35)' };
+  }
+  if (id === 'space') {
+    const key = themeIndex + '|' + S + '|' + dpr;
+    if (!boardLayer || boardLayer.key !== key) {
+      const oc = document.createElement('canvas'); oc.width = oc.height = Math.round(S * dpr);
+      const o = oc.getContext('2d'), saved = ctx; ctx = o; o.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const g = o.createLinearGradient(0, 0, S, S); g.addColorStop(0, t.b1); g.addColorStop(1, t.b2);
+      o.fillStyle = g; o.fillRect(0, 0, S, S);
+      o.strokeStyle = t.line; o.lineWidth = 1.5; o.beginPath();
+      for (let i = 0; i <= N; i++) { o.moveTo(i * cell, 0); o.lineTo(i * cell, S); o.moveTo(0, i * cell); o.lineTo(S, i * cell); }
+      o.stroke(); o.fillStyle = t.line;
+      for (const a of [2, 6]) for (const b of [2, 6]) { o.beginPath(); o.arc(a * cell, b * cell, 4 * sc, 0, Math.PI * 2); o.fill(); }
+      ctx = saved; boardLayer = { key, oc };
+    }
+    ctx.drawImage(boardLayer.oc, 0, 0, S, S);
+    for (let i = 0; i < 40; i++) {
+      const x = (Math.sin(i * 91.7) * .5 + .5) * S, y = (Math.sin(i * 53.3 + 1) * .5 + .5) * S;
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.35 + 0.35 * Math.sin(now * .002 + i)) + ')';
+      ctx.fillRect(x, y, (1 + i % 3 * .6) * sc, (1 + i % 3 * .6) * sc);
+    }
+    return { cached: true, line: t.line, lw: 1.5, dot: t.line, dots: false, hover: 'rgba(255,255,255,.2)' };
+  }
+  if (id === 'pets') {
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { ctx.fillStyle = (r + c) % 2 ? '#aed581' : '#9ccc65'; ctx.fillRect(c * cell, r * cell, cell + 1, cell + 1); }
+    return { line: 'rgba(60,100,30,.35)', lw: 1.5, dot: '', dots: false, hover: 'rgba(255,255,255,.45)' };
+  }
+  ctx.fillStyle = t.board; ctx.fillRect(0, 0, S, S);
+  return { line: t.line, lw: 2, dot: t.line, dots: true, hover: 'rgba(110,190,110,.32)' };
+}
+const spriteCache = {};
+function discSprite(color, R) {
+  const key = color + '|' + cell + '|' + dpr;
+  if (spriteCache[key]) return spriteCache[key];
+  if (Object.keys(spriteCache).length > 12) for (const k in spriteCache) delete spriteCache[k];
+  const sz = Math.ceil((R + 2) * 2 * dpr), oc = document.createElement('canvas');
+  oc.width = oc.height = sz;
+  const o = oc.getContext('2d'), saved = ctx;
+  ctx = o; o.setTransform(dpr, 0, 0, dpr, 0, 0); o.translate(sz / dpr / 2, sz / dpr / 2);
+  drawSkinDisc(color, R, 'space');
+  ctx = saved;
+  return (spriteCache[key] = { oc, w: sz / dpr });
+}
+function drawDisc(cx, cy, rw, rh, color, shadow) {
+  rw = Math.max(1.5, rw); rh = Math.max(1.5, rh);
+  if (color === BLACK) {
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.beginPath(); ctx.ellipse(cx + shadow, cy + shadow, rw, rh, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  {
+    const R = cell / 2 - cell / 12;
+    const sp = discSprite(color, R), w = sp.w * rw / R, h = sp.w * rh / R;
+    ctx.drawImage(sp.oc, cx - w / 2, cy - h / 2, w, h); return;
+  }
+  ctx.beginPath(); ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
+  if (color === BLACK) {
+    ctx.fillStyle = '#000'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#5a5a5a'; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.18)';
+    ctx.beginPath(); ctx.ellipse(cx - rw * 0.25, cy - rh * 0.45, rw * 0.3, rh * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#808080'; ctx.stroke();
+  }
+}
+let hintKey = '', hintList = [];
+function getHints() {
+  const key = turn + board.join('');
+  if (key !== hintKey) {
+    hintKey = key; hintList = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (isLegal(board, r, c, turn)) hintList.push({ i: r * 8 + c, n: flipsOn(board, r, c, turn).length });
+  }
+  return hintList;
+}
+function render(now) {
+  const t = THEMES[themeIndex], sc = cell / 90;
+  ctx.clearRect(0, 0, S, S);
+  ctx.save();
+  const sk = now - shakeT0;
+  if (sk >= 0 && sk < 450) { const k = (1 - sk / 450) * 5 * sc; ctx.translate(Math.sin(sk * 0.12) * k, Math.cos(sk * 0.17) * k * 0.7); }
+  const bgc = drawBoardBg(t, now, sc);
+  drawShooting(now, sc);
+  ctx.strokeStyle = bgc.line; ctx.lineWidth = bgc.lw; ctx.beginPath();
+  if (!bgc.cached) for (let i = 0; i <= N; i++) { ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, S); ctx.moveTo(0, i * cell); ctx.lineTo(S, i * cell); }
+  ctx.stroke();
+  ctx.fillStyle = bgc.dot;
+  if (bgc.dots) for (const a of [2, 6]) for (const b of [2, 6]) { ctx.beginPath(); ctx.arc(a * cell, b * cell, 4 * sc, 0, Math.PI * 2); ctx.fill(); }
+
+  const human = humanTurn();
+  if (human && hover >= 0 && isLegal(board, hover >> 3, hover & 7, turn)) {
+    ctx.fillStyle = bgc.hover;
+    ctx.fillRect((hover & 7) * cell + 1, (hover >> 3) * cell + 1, cell - 1, cell - 1);
+  }
+  const ds = [], R0 = cell / 2 - cell / 12;
+  for (let i = 0; i < 64; i++) ds[i] = discAt(i, now);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 64; i++) {                 // 月暈／日冕（先畫在棋子底下）
+    const d = ds[i]; if (!d || d.rw < 3) continue;
+    const gs = glowSprite(d.color, R0), sun = d.color === WHITE;
+    ctx.globalAlpha = Math.min(1, d.rw / R0) * (sun ? 0.6 + 0.35 * Math.sin(now * .003 + i * 1.3) : 0.4 + 0.1 * Math.sin(now * .0017 + i));
+    ctx.drawImage(gs.oc, (i & 7) * cell + cell / 2 - gs.w / 2, (i >> 3) * cell + cell / 2 - d.lift - gs.w / 2, gs.w, gs.w);
+  }
+  ctx.restore();
+  for (let i = 0; i < 64; i++) {
+    const d = ds[i];
+    if (!d) continue;
+    const cx = (i & 7) * cell + cell / 2, cy = (i >> 3) * cell + cell / 2 - d.lift;
+    drawDisc(cx, cy, d.rw, d.rh, d.color, (3 + d.lift * 0.6) * sc);
+    if (d.shine > 0.05) {      // 翻轉時：換色的星光閃爍
+      const rgb = PAL[d.color].rgb, gr = Math.max(2, cell * 0.62 * d.shine + d.rw * 0.3);
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, gr);
+      g.addColorStop(0, 'rgba(255,255,255,' + (0.7 * d.shine) + ')'); g.addColorStop(0.4, 'rgba(' + rgb + ',' + (0.45 * d.shine) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; circ(cx, cy, gr); ctx.fill(); ctx.restore();
+    }
+  }
+  drawFx(now, sc);
+  if (lastMove >= 0 && !(animating && (now - animStart) < LAND_MS)) {   // 最後一步：閃爍星芒
+    const mx = (lastMove & 7) * cell + cell / 2, my = (lastMove >> 3) * cell + cell / 2, tw = 0.75 + 0.25 * Math.sin(now * .006);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.55 + 0.35 * tw) + ')'; starPath(mx, my, 9 * sc * tw); ctx.fill();
+    ctx.restore();
+  }
+  if (settings.hints && human) {
+    const hr = cell * 0.27;
+    ctx.font = 'bold ' + Math.max(9, 13 * sc) + 'px "Microsoft JhengHei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 2;
+    for (const hh of getHints()) {
+      const n = hh.n, cx = (hh.i & 7) * cell + cell / 2, cy = (hh.i >> 3) * cell + cell / 2;
+      const pul = 0.65 + 0.35 * Math.sin(now * .004 + hh.i);
+      ctx.beginPath(); ctx.arc(cx, cy, hr * (0.92 + 0.08 * pul), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(150,180,255,' + (0.14 + 0.1 * pul) + ')'; ctx.fill();
+      ctx.strokeStyle = 'rgba(200,220,255,' + (0.5 + 0.4 * pul) + ')'; ctx.stroke();
+      ctx.fillStyle = '#e6ecff'; ctx.fillText('+' + n, cx, cy + 1);
+    }
+  }
+  ctx.restore();
+  if (gameOver && !animating) drawGameOver(sc, now);
+}
+function drawFx(now, sc) {
+  if (!fx.length) return;
+  fx = fx.filter(f => now - f.t0 < f.dur);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const f of fx) {
+    const age = now - f.t0; if (age < 0) continue;
+    const k = age / f.dur, rgb = PAL[f.p || BLACK].rgb;
+    if (f.k === 'ring') {
+      const R = cell * (0.3 + (f.big ? 3.4 : 2.0) * k);
+      ctx.strokeStyle = 'rgba(' + rgb + ',' + (0.75 * (1 - k)) + ')';
+      ctx.lineWidth = (f.big ? 4 : 3) * sc * (1 - k) + 0.5;
+      ctx.beginPath(); ctx.arc(f.x * cell, f.y * cell, R, 0, Math.PI * 2); ctx.stroke();
+    } else if (f.k === 'comet') {
+      const dist = 3.4 * (1 - k * k), dx = Math.cos(f.ang), dy = Math.sin(f.ang);
+      const hx = f.x + dx * dist, hy = f.y + dy * dist, len = 0.5 + 1.4 * k, sun = f.p === WHITE;
+      for (let q = 9; q >= 0; q--) {
+        const t2 = q / 9, rr = cell * (sun ? 0.26 : 0.2) * (1 - t2 * 0.8);
+        ctx.fillStyle = 'rgba(' + rgb + ',' + (0.5 * (1 - t2)) + ')';
+        circ((hx + dx * t2 * len) * cell, (hy + dy * t2 * len) * cell, rr); ctx.fill();
+      }
+      const g = ctx.createRadialGradient(hx * cell, hy * cell, 0, hx * cell, hy * cell, cell * 0.45);
+      g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.35, 'rgba(' + rgb + ',.7)'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      ctx.fillStyle = g; circ(hx * cell, hy * cell, cell * 0.45); ctx.fill();
+    } else if (f.k === 'flare') {
+      ctx.lineCap = 'round';
+      for (let q = 0; q < 12; q++) {
+        const a = q * Math.PI / 6 + 0.26, L = cell * (0.4 + 3.2 * k), L0 = cell * (0.25 + 1.2 * k);
+        ctx.strokeStyle = 'rgba(' + rgb + ',' + (0.65 * (1 - k)) + ')';
+        ctx.lineWidth = (q % 2 ? 2 : 4.5) * sc * (1 - k) + 0.5;
+        ctx.beginPath(); ctx.moveTo(f.x * cell + Math.cos(a) * L0, f.y * cell + Math.sin(a) * L0);
+        ctx.lineTo(f.x * cell + Math.cos(a) * L, f.y * cell + Math.sin(a) * L); ctx.stroke();
+      }
+    } else {
+      const g = f.size > 0.9 ? 0.06 : 0.02;                       // 煙火有重力
+      const tt = age / 16;
+      const x = f.x + f.vx * tt * 0.045, y = f.y + f.vy * tt * 0.045 + g * tt * tt * 0.045;
+      ctx.globalAlpha = Math.max(0, 1 - k);
+      ctx.fillStyle = f.color;
+      ctx.beginPath(); ctx.arc(x * cell, y * cell, f.size * 2.4 * sc * (1 - k * 0.5), 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
+}
+function drawShooting(now, sc) {                 // 棋盤上偶爾劃過的流星
+  const P = 6500, n = Math.floor(now / P), t = (now - n * P) / 1200;
+  if (t < 0 || t >= 1) return;
+  const h = Math.sin(n * 12.9898) * 43758.5453, rnd = h - Math.floor(h);
+  const x0 = (0.3 + 0.65 * rnd) * S, y0 = (0.03 + 0.35 * ((rnd * 7) % 1)) * S, ang = 2.45, L = S * 0.3;
+  const dx = Math.cos(ang), dy = Math.sin(ang), hx = x0 + dx * L * t, hy = y0 + dy * L * t, tx = hx - dx * L * 0.3, ty = hy - dy * L * 0.3;
+  const g = ctx.createLinearGradient(tx, ty, hx, hy);
+  g.addColorStop(0, 'rgba(200,220,255,0)'); g.addColorStop(1, 'rgba(255,255,255,' + (0.9 * Math.sin(Math.PI * t)) + ')');
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = g; ctx.lineWidth = 2 * sc; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke(); ctx.restore();
+}
+const glowCache = {};
+function glowSprite(color, R) {                  // 月暈／日冕
+  const key = color + '|' + cell + '|' + dpr;
+  if (glowCache[key]) return glowCache[key];
+  if (Object.keys(glowCache).length > 6) for (const k in glowCache) delete glowCache[k];
+  const w = R * 3.6, oc = document.createElement('canvas'); oc.width = oc.height = Math.ceil(w * dpr);
+  const o = oc.getContext('2d'); o.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = o.createRadialGradient(w / 2, w / 2, R * 0.6, w / 2, w / 2, w / 2);
+  if (color === WHITE) { g.addColorStop(0, 'rgba(255,170,40,.75)'); g.addColorStop(0.5, 'rgba(255,110,20,.25)'); g.addColorStop(1, 'rgba(255,90,0,0)'); }
+  else { g.addColorStop(0, 'rgba(170,195,255,.55)'); g.addColorStop(0.5, 'rgba(120,150,230,.18)'); g.addColorStop(1, 'rgba(100,130,220,0)'); }
+  o.fillStyle = g; o.fillRect(0, 0, w, w);
+  return (glowCache[key] = { oc, w });
+}
+function starPath(cx, cy, r) {
+  ctx.beginPath();
+  for (let q = 0; q < 8; q++) { const a = q * Math.PI / 4 - Math.PI / 2, rr = q % 2 ? r * 0.28 : r; q ? ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : ctx.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  ctx.closePath();
+}
+function drawChart() {
+  if (history.length < 2) return;
+  const x0 = S * 0.14, x1 = S * 0.86, y0 = S * 0.71, y1 = S * 0.93, ym = (y0 + y1) / 2;
+  const diffs = history.map(h => h.b - h.w), mx = Math.max(10, ...diffs.map(Math.abs));
+  const X = i => x0 + (x1 - x0) * i / (diffs.length - 1), Y = v => ym - (ym - y0) * v / mx;
+  ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(x0, ym); ctx.lineTo(x1, ym); ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(X(0), ym);
+  diffs.forEach((v, i) => ctx.lineTo(X(i), Y(v)));
+  ctx.lineTo(X(diffs.length - 1), ym); ctx.closePath();
+  ctx.fillStyle = 'rgba(255,215,0,.18)'; ctx.fill();
+  ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.beginPath();
+  diffs.forEach((v, i) => i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))); ctx.stroke();
+  ctx.fillStyle = '#ffd700'; ctx.beginPath(); ctx.arc(X(diffs.length - 1), Y(diffs[diffs.length - 1]), 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.font = (S * 0.026) + 'px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = '#dcdcdc'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.fillText('比分走勢（中線以上＝玩家領先）', S / 2, y0 - 3);
+}
+function drawWinner(b, w, now) {
+  const age = Math.max(0, (now - overT0) / 1000);
+  const ease = x => { const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };   // 彈出時略微超過再回彈
+  const k = age < 0.8 ? ease(age / 0.8) : 1 + 0.03 * Math.sin((age - 0.8) * 3);
+  const R = S * 0.072, tie = b === w;
+  const EMO = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+  // 玩家＝月亮（左），電腦＝太陽（右）
+  for (const col of [BLACK, WHITE]) {
+    const win = tie || (col === BLACK ? b > w : w > b), champ = !tie && win;
+    const x = S * (col === BLACK ? 0.3 : 0.7);
+    const rr = champ || tie ? R : R * 0.72;
+    const cy = S * 0.2 + (win ? Math.sin(age * 2.2) * S * 0.008 : 0);
+    const kk = win ? k : Math.min(1, 0.4 + 0.6 * ease(Math.min(1, age / 0.8))) ;
+    const glow = col === WHITE ? '255,190,60' : '170,200,255';
+    ctx.save(); ctx.translate(x, cy); ctx.scale(kk, kk);
+    if (win) {
+      const gr = rr * (2.4 + 0.25 * Math.sin(age * 3));            // 呼吸光暈
+      ctx.fillStyle = rg(0, 0, rr * .6, gr, ['rgba(' + glow + ',.5)', 'rgba(' + glow + ',0)']);
+      ctx.beginPath(); ctx.arc(0, 0, gr, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 8; i++) {                                  // 環繞光點
+        const a = age * 1.5 + i * Math.PI / 4, orb = rr * (1.55 + 0.12 * Math.sin(age * 2 + i));
+        ctx.fillStyle = 'rgba(255,240,170,' + (0.5 + 0.5 * Math.sin(age * 5 + i * 1.7)) + ')';
+        ctx.beginPath(); ctx.arc(Math.cos(a) * orb, Math.sin(a) * orb * 0.85, rr * 0.07 * (1 + i % 2), 0, Math.PI * 2); ctx.fill();
+      }
+    } else ctx.globalAlpha = 0.7;                                   // 輸的一方變暗
+    ctx.rotate(col === WHITE ? (win ? age * 0.5 : 0) : (win ? Math.sin(age) * 0.12 : 0));
+    drawSkinDisc(col, rr, 'space');
+    ctx.restore();
+    // 表情：贏 🥳、輸 🥲、平手 😐
+    const bounce = win ? Math.abs(Math.sin(age * 3)) * rr * 0.06 : 0;
+    ctx.save(); ctx.translate(x, cy + rr * 0.04 * kk - bounce);
+    ctx.font = Math.round(rr * 1.15 * kk) + 'px ' + EMO; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(tie ? '😐' : win ? '🥳' : '🥲', 0, 0); ctx.restore();
+    if (champ) {                                                      // 皇冠
+      ctx.save(); ctx.translate(x, cy - R * 1.2 * k); ctx.rotate(Math.sin(age * 2) * 0.12); ctx.scale(k, k);
+      ctx.font = Math.round(R * 0.95) + 'px ' + EMO; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('👑', 0, 0); ctx.restore();
+    }
+  }
+}
+function drawGameOver(sc, now) {
+  const b = countOn(board, BLACK), w = countOn(board, WHITE);
+  ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(0, 0, S, S);
+  for (const p of particles) {
+    ctx.save(); ctx.translate(p.x * sc, p.y * sc); ctx.rotate(p.angle * Math.PI / 180);
+    if (resultKind > 0) { ctx.fillStyle = p.color; ctx.fillRect(-p.size * sc / 2, -p.size * sc / 3, p.size * sc, p.size * sc * 0.55); }
+    else { ctx.strokeStyle = p.color; ctx.lineWidth = p.size * sc; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -p.vy * 2.2 * sc); ctx.stroke(); }
+    ctx.restore();
+  }
+  let emoji, title, tc;
+  if (b > w) { emoji = '🥳'; title = '你贏了！'; tc = '#ffd700'; }
+  else if (w > b) { emoji = '🥲'; title = '你輸了……'; tc = '#87cefa'; }
+  else { emoji = '😐'; title = '平手！'; tc = '#fff'; }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = (S * 0.15) + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; ctx.fillStyle = '#fff';
+  drawWinner(b, w, now);
+  ctx.font = 'bold ' + (S * 0.075) + 'px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = tc;
+  ctx.fillText(title, S / 2, S * 0.36);
+  ctx.font = 'bold ' + (S * 0.048) + 'px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = '#fff';
+  ctx.fillText('玩家 ' + b + ' : ' + w + ' 電腦', S / 2, S * 0.48);
+  ctx.font = (S * 0.03) + 'px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = '#dcdcdc';
+  ctx.fillText('按「重新開始」再玩一局', S / 2, S * 0.575);
+  drawChart();
+}
+function startResultEffect(res) {
+  resultKind = res; particles = [];
+  if (res === 0) return;
+  const W0 = 720, colors = ['#dc143c', '#ffa500', '#00bfff', '#32cd32', '#ff00ff', '#ffd700', '#9370db'];
+  for (let i = 0; i < (res > 0 ? 70 : 150); i++) {
+    particles.push({
+      x: Math.random() * W0, y: Math.random() * 1440 - 720,
+      size: res > 0 ? 4 + Math.random() * 7 : 1.2 + Math.random() * 1.6,
+      vx: res > 0 ? Math.random() * 2.4 - 1.2 : 0, vy: res > 0 ? 1.5 + Math.random() * 3 : 9 + Math.random() * 9,
+      angle: res > 0 ? Math.random() * 360 : 0, spin: res > 0 ? Math.random() * 8 - 4 : 0,
+      color: res > 0 ? colors[Math.floor(Math.random() * colors.length)] : 'rgba(150,195,255,' + (0.47 + Math.random() * 0.4) + ')'
+    });
+  }
+}
+function tickParticles(f) {
+  const W0 = 720;
+  for (const p of particles) {
+    p.x += p.vx * f; p.y += p.vy * f; p.angle += p.spin * f;
+    if (p.y > W0 + 15) { p.y = -10 - Math.random() * 50; p.x = Math.random() * W0; }
+    if (p.x < -15) p.x = W0 + 10; if (p.x > W0 + 15) p.x = -10;
+  }
+}
+const amb = { cv: $('bgfx'), ps: [], cx: $('bgfx').getContext('2d') };
+function sizeAmb() { amb.cv.width = innerWidth; amb.cv.height = innerHeight; }
+function applySkin() {
+  const sk = SKINS[skinIndex];
+  document.body.dataset.skin = sk.id;
+  amb.ps = [];
+  if (sk.amb.length) for (let i = 0; i < 16; i++) amb.ps.push({
+    x: Math.random() * innerWidth, y: Math.random() * innerHeight, ch: sk.amb[i % sk.amb.length],
+    sz: 16 + Math.floor(Math.random() * 4) * 5, vy: (sk.id === 'space' ? 0.012 : 0.03) + Math.random() * 0.03,
+    sw: Math.random() * 6, ph: Math.random() * 6 });
+  sizeAmb(); amb.cx.clearRect(0, 0, amb.cv.width, amb.cv.height);
+  updateUI();
+}
+const emojiCache = {};
+function emojiSprite(ch, sz) {
+  const key = ch + sz;
+  if (emojiCache[key]) return emojiCache[key];
+  const n = Math.ceil(sz * 1.6), oc = document.createElement('canvas'); oc.width = oc.height = n;
+  const o = oc.getContext('2d'); o.textAlign = 'center'; o.textBaseline = 'middle';
+  o.font = sz + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; o.fillText(ch, n / 2, n / 2);
+  return (emojiCache[key] = oc);
+}
+function drawAmb(now, dt) {
+  if (!amb.ps.length) return;
+  const c = amb.cx, id = SKINS[skinIndex].id;
+  c.clearRect(0, 0, amb.cv.width, amb.cv.height);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const q of amb.ps) {
+    q.y += q.vy * dt; q.x += Math.sin(now * .0008 + q.ph) * (id === 'wafu' ? .5 : .15);
+    if (q.y > innerHeight + 30) { q.y = -30; q.x = Math.random() * innerWidth; }
+    c.globalAlpha = id === 'space' ? 0.3 + 0.35 * Math.sin(now * .002 + q.ph) : 0.6;
+    const sp = emojiSprite(q.ch, q.sz), h = sp.width / 2;
+    c.save(); c.translate(q.x, q.y); c.rotate(Math.sin(now * .001 + q.ph) * 1.2); c.drawImage(sp, -h, -h); c.restore();
+  }
+  c.globalAlpha = 1;
+}
+function frame(ts) {
+  const now = performance.now();
+  const dt = lastFrame ? Math.min(100, now - lastFrame) : 16; lastFrame = now;
+  drawAmb(now, dt);
+  if (page === 'game') {
+    if (animating) {
+      for (const a of anims) if (!a.sounded && now - animStart >= a.delay + FLIP_MS / 2) { a.sounded = true; playSfx('flip');
+        for (let q = 0; q < 4; q++) { const ang = Math.random() * Math.PI * 2, sp = 0.8 + Math.random() * 1.6;
+          fx.push({ k:'spark', x:(a.i & 7) + 0.5, y:(a.i >> 3) + 0.5, vx:Math.cos(ang) * sp, vy:Math.sin(ang) * sp - 0.6, t0:now, dur:450, color:PAL[a.to].flip, size:0.8 }); } }
+      if (now - animStart >= animTotal) { animating = false; anims = []; afterMove(); }
+    }
+    if (cheatAnim && now - cheatAnim.t0 >= FLIP_MS) { const d = cheatAnim.onDone; cheatAnim = null; if (d) d(); updateUI(); }
+    if (gameOver && particles.length) tickParticles(dt / 30);
+    render(now);
+  }
+  requestAnimationFrame(frame);
+}
+
+/* =====================================================
+ *  事件
+ * ===================================================== */
+function cellFromEvent(e) {
+  const rect = cv.getBoundingClientRect();
+  const c = Math.floor((e.clientX - rect.left) / rect.width * N), r = Math.floor((e.clientY - rect.top) / rect.height * N);
+  return inB(r, c) ? r * 8 + c : -1;
+}
+cv.addEventListener('pointerdown', e => {
+  ensureAudio();
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (e.pointerType !== 'mouse') hover = -1;
+  if (!humanTurn()) return;
+  const i = cellFromEvent(e);
+  if (i < 0 || !isLegal(board, i >> 3, i & 7, turn)) return;
+  undoBoard = new Int8Array(board); undoLast = lastMove; undoHist = history.length; hasUndo = true;
+  playMove(i >> 3, i & 7, turn);
+});
+cv.addEventListener('contextmenu', e => { e.preventDefault(); if (settings.cheat) playerCheat(cellFromEvent(e), false); });   // 右鍵：偷走
+cv.addEventListener('dblclick', e => { if (settings.cheat) playerCheat(cellFromEvent(e), true); });                                // 快點兩下：翻面
+cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') hover = cellFromEvent(e); });
+cv.addEventListener('pointerleave', () => { hover = -1; });
+
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go) { const g = go.dataset.go; if (g === 'start') startGame(); else showPage(g); return; }
+  const tb = e.target.closest('[data-tab]');
+  if (tb) { achTab = +tb.dataset.tab; renderAchievements(); return; }
+  const th = e.target.closest('[data-theme]');
+  if (th) { themeIndex = +th.dataset.theme; save(KEY.theme, themeIndex); applyTheme(); renderThemes(); }
+});
+$('btnQuit').onclick = () => confirmBox('確定要離開遊戲嗎？', () => {
+  stopBgm();
+  try { window.close(); } catch (e) {}
+  setTimeout(() => confirmBox('感謝遊玩！\n瀏覽器不允許網頁自行關閉分頁，請直接關閉此分頁即可。', null, true), 200);
+});
+$('btnMode').onclick = () => { settings.cheat = !settings.cheat; save(KEY.set, settings); updateMenu(); };
+$('btnCatch').onclick = catchCheat;
+$('btnHint').onclick = () => { settings.hints = !settings.hints; save(KEY.set, settings); updateUI(); };
+$('btnMusic').onclick = () => { settings.music = !settings.music; save(KEY.set, settings); if (settings.music) { if (!gameOver) startBgm(); } else stopBgm(); updateUI(); };
+$('btnSfx').onclick = () => { settings.sfx = !settings.sfx; save(KEY.set, settings); updateUI(); };
+$('btnUndo').onclick = doUndo;
+$('btnRestart').onclick = resetGame;
+$('btnEnd').onclick = endGame;
+$('btnClearRec').onclick = () => { if (records.length) confirmBox('確定要清除所有遊戲紀錄嗎？', () => { records = []; save(KEY.rec, records); renderRecords(); }); };
+$('btnClearAch').onclick = () => confirmBox('確定要清除所有成就紀錄嗎？\n（累積的對局統計也會一併歸零）', () => {
+  stats = { total:0, wins:0, losses:0, draws:0, hardWins:0, lossStreak:0, maxFlip:0, catchCount:0, unlocked:{} };
+  save(KEY.stats, stats); renderAchievements();
+});
+$('modalYes').onclick = () => { const f = modalYes; closeModal(); if (f) f(); };
+$('modalNo').onclick = closeModal;
+$('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
+
+document.addEventListener('keydown', e => {
+  if ($('modal').classList.contains('show')) { if (e.key === 'Escape') closeModal(); return; }
+  if (page !== 'game') { if (e.key === 'Escape' && page !== 'menu') showPage('menu'); return; }
+  const k = e.key.toLowerCase();
+  if (k === 'r') resetGame();
+  else if (k === 'u') doUndo();
+  else if (k === 'h') { settings.hints = !settings.hints; save(KEY.set, settings); updateUI(); }
+  else if (e.key === 'Escape') endGame();
+});
+window.addEventListener('resize', () => { resizeCanvas(); sizeAmb(); });
+if (window.ResizeObserver) new ResizeObserver(resizeCanvas).observe(cv);
+
+/* ---------- 啟動 ---------- */
+applyTheme();
+updateMenu();
+applySkin();
+resetGame();
+requestAnimationFrame(frame);
+
+// 供自動化測試使用（不影響遊玩）
+window.__othello = { get board() { return board; }, get turn() { return turn; }, get gameOver() { return gameOver; }, get animating() { return animating; },
+  legal: () => legalOn(board, BLACK), stats: () => stats, records: () => records, humanTurn };
+})();
+</script>
+</body>
+</html>
