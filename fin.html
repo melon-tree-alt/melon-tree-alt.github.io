@@ -368,7 +368,9 @@
         for (let i = 0; i < NN; i++) {
           if (nd.b[i] || i === nd.ko || isEye(nd.b, i, nd.color)) continue;
           const nb = nd.b.slice(); if (!tryMove(nb, i, nd.color, nd.ko)) continue;
-          nd.kids.push(mk(nb, newKo, 3 - nd.color, i, nd));
+          const kd = mk(nb, newKo, 3 - nd.color, i, nd);
+          { const r = (i / 9) | 0, cc = i % 9; if (r === 0 || r === 8 || cc === 0 || cc === 8) { let ns = false; for (const q of NB[i]) if (nd.b[q]) ns = true; if (!ns) kd.low = true; } }
+          nd.kids.push(kd);
         }
         nd.kids.push(mk(nd.b, -1, 3 - nd.color, -1, nd));
       };
@@ -377,7 +379,7 @@
         let nd = root;
         while (nd.kids && nd.kids.length) {
           let best = null, bs = -1, lg = Math.log(nd.n + 1);
-          for (const k of nd.kids) { const s = k.n === 0 ? 1e9 + Math.random() : k.w / k.n + 0.55 * Math.sqrt(lg / k.n); if (s > bs) { bs = s; best = k; } }
+          for (const k of nd.kids) { const s = k.n === 0 ? (k.low ? 0.3 + Math.random() * 0.01 : 1e9 + Math.random()) : k.w / k.n + 0.55 * Math.sqrt(lg / k.n); if (s > bs) { bs = s; best = k; } }
           nd = best;
         }
         if (nd.n >= 2 && nd !== root) { expand(nd); if (nd.kids.length) nd = nd.kids[(Math.random() * nd.kids.length) | 0]; }
@@ -390,7 +392,12 @@
       (function step() {
         const t1 = performance.now();
         while (performance.now() - t1 < 14 && sims < maxSims && performance.now() - t0 < ms) sim();
-        if (sims < maxSims && performance.now() - t0 < ms) setTimeout(step, 0);
+        let sure = false;                                   // 想得夠明白就提早落子
+        if (performance.now() - t0 > 700 && sims > 600) {
+          let n1 = 0, n2 = 0; for (const k of root.kids) { if (k.n > n1) { n2 = n1; n1 = k.n; } else if (k.n > n2) n2 = k.n; }
+          if (n1 > n2 * 3) sure = true;
+        }
+        if (!sure && sims < maxSims && performance.now() - t0 < ms) setTimeout(step, 0);
         else { let top = root.kids[0]; for (const k of root.kids) if (k.n > top.n) top = k; resolve({ move: top.move, rate: top.n ? top.w / top.n : 0.5, sims }); }
       })();
     });
@@ -786,8 +793,8 @@
     $('#capB').textContent = G.cap[1]; $('#capW').textContent = G.cap[2]; $('#mvTxt').textContent = G.moves;
     $('#turnTxt').textContent = G.over ? '棋局結束' : G.turn === 1 ? (G.busy ? '判斷中…' : '輪到你（黑）') : '對手思考中…';
     const mine = canHuman();
-    $('#passBtn').disabled = !mine; $('#resignBtn').textContent = (G && G.over && lastRes) ? '看結果' : '認輸'; $('#resignBtn').disabled = (G && G.over && lastRes) ? false : !(G && !G.over && G.turn === 1 && !G.busy); $('#hintBtn').disabled = !mine;
-    $('#hintBtn').textContent = '喊公主（∞）';
+    $('#passBtn').disabled = !mine; $('#resignBtn').textContent = (G && G.over && lastRes) ? '看結果' : '認輸'; $('#resignBtn').disabled = (G && G.over && lastRes) ? false : !(G && !G.over && G.turn === 1 && !G.busy); $('#hintBtn').disabled = !(mine && G.hints > 0);
+    $('#hintBtn').textContent = '喊公主（' + G.hints + '）';
     $('#undoBtn').textContent = '悔棋（' + G.undoLeft + '）'; $('#undoBtn').disabled = !(mine && G.undo && G.undoLeft > 0);
     $('#chInfo').innerHTML = CHAPTERS[G.ch].title + '<br>對手：' + CHAPTERS[G.ch].opp;
   }
@@ -858,7 +865,7 @@
     else if (level === 1) {
       mv = heuristicMove(G.b, 2, G.ko);
       if (G.passes === 1) { const f = finalScore(G.b); if (!f.black) mv = -1; }
-    } else { const r = await uctMove(G.b, 2, G.ko, 3000, 40000); mv = r.move; }
+    } else { const r = await uctMove(G.b, 2, G.ko, 3000, 80000); mv = r.move; }
     if (mv < 0) {
       G.passes++; G.ko = -1; G.moves++; say('對方停了一手。你要是也沒地方好下，就停吧。', true);
       if (G.passes >= 2) { G.busy = false; return endGame(false); }
@@ -898,7 +905,8 @@
   $('#askNo').addEventListener('click', () => close('ask'));
   $('#askYes').addEventListener('click', () => { close('ask'); if (G && canHuman()) endGame(true); });
   $('#hintBtn').addEventListener('click', async () => {
-    if (!canHuman()) return;
+    if (!canHuman() || G.hints <= 0) return;
+    G.hints--; saveGame();
     G.busy = true; hud(); say('嗯……我從窗邊看看。', true);
     const r = await searchMove(G.b, 1, G.ko, 9000); G.busy = false;
     if (r.move < 0) { say('我覺得……可以停手了。盤面差不多定了。', true); hud(); return; }
