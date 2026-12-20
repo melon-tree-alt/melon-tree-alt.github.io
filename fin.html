@@ -188,6 +188,7 @@
         <button class="btn" id="passBtn" type="button">停一手</button>
         <button class="btn hint" id="hintBtn" type="button">喊公主（3）</button>
         <button class="btn" id="resignBtn" type="button">認輸</button>
+        <button class="btn" id="scoreBtn" type="button">看點數</button>
         <button class="btn" id="undoBtn" type="button">悔棋（1）</button>
         <button class="btn" id="memBtn" type="button">冒險日誌</button>
         <button class="btn" id="rulesBtn" type="button">規則</button>
@@ -440,7 +441,7 @@
               if (loss - (k.cap || 0) < 2) { top = k; break; }
             }
           }
-          resolve({ move: top.move, rate: top.n ? top.w / top.n : 0.5, sims }); }
+          resolve({ move: top.move, rate: top.n ? top.w / top.n : 0.5, sims, stats: root.kids.map((k) => [k.move, k.n, k.w]) }); }
       })();
     });
   }
@@ -471,6 +472,45 @@
     }
     if (!list.length) return -1;
     list.sort((a, c2) => c2.s - a.s); return list[0].i;
+  }
+
+  // 多執行緒思考：開幾個背景執行緒各自搜尋，再把結果合併（不支援或出錯時退回單執行緒）
+  let pool = null, poolFail = false;
+  function getPool() {
+    if (pool || poolFail) return pool;
+    try {
+      const txt = Array.prototype.map.call(document.scripts, (e) => e.textContent).find((t) => t.indexOf('const N = 9, NN = 81, KOMI = 7;') >= 0);
+      const a = txt.indexOf('const N = 9, NN = 81, KOMI = 7;'), z = txt.indexOf('// 第一章的對手');
+      const n = Math.min(4, (navigator.hardwareConcurrency || 2) - 1);
+      if (!window.Worker || !window.Blob || n < 2 || a < 0 || z < a) { poolFail = true; return null; }
+      const code = txt.slice(a, z) + '\nonmessage = function (e) { const d = e.data; uctMove(Int8Array.from(d.b), d.color, d.ko, d.ms, d.maxSims).then((r) => postMessage({ stats: r.stats, sims: r.sims })); };';
+      const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      pool = []; for (let i = 0; i < n; i++) pool.push(new Worker(url));
+    } catch (e) { poolFail = true; pool = null; }
+    return pool;
+  }
+  function killPool() { poolFail = true; if (pool) pool.forEach((w) => { try { w.terminate(); } catch (e) {} }); pool = null; }
+  function parUct(b, color, ko, ms, maxSims) {
+    const p = getPool(); if (!p) return uctMove(b, color, ko, ms, maxSims);
+    return new Promise((resolve) => {
+      const m = new Map(); let got = 0, sims = 0, over = false;
+      const fallback = () => { if (over) return; over = true; clearTimeout(timer); killPool(); uctMove(b, color, ko, ms, maxSims).then(resolve); };
+      const timer = setTimeout(fallback, ms + 4000);
+      p.forEach((w) => {
+        w.onerror = fallback;
+        w.onmessage = (e) => {
+          if (over) return;
+          for (const t of e.data.stats) { const o = m.get(t[0]) || [0, 0]; o[0] += t[1]; o[1] += t[2]; m.set(t[0], o); }
+          sims += e.data.sims;
+          if (++got === p.length) {
+            over = true; clearTimeout(timer);
+            let bm = -1, bn = -1; m.forEach((v, k) => { if (v[0] > bn) { bn = v[0]; bm = k; } });
+            resolve({ move: bm, rate: bn > 0 ? m.get(bm)[1] / bn : 0.5, sims });
+          }
+        };
+        w.postMessage({ b: Array.from(b), color, ko, ms, maxSims });
+      });
+    });
   }
 
   // 終局判定：用隨機對弈估算死子，移除後再數子
@@ -837,13 +877,14 @@
     const mine = canHuman();
     $('#passBtn').disabled = !mine; $('#resignBtn').textContent = (G && G.over && lastRes) ? '看結果' : '認輸'; $('#resignBtn').disabled = (G && G.over && lastRes) ? false : !(G && !G.over && G.turn === 1 && !G.busy); $('#hintBtn').disabled = !(mine && G.hints > 0);
     $('#hintBtn').textContent = '喊公主（' + G.hints + '）';
+    $('#scoreBtn').disabled = !mine; $('#scoreBtn').textContent = (fin && !G.over) ? '收起點數' : '看點數';
     $('#undoBtn').textContent = '悔棋（' + G.undoLeft + '）'; $('#undoBtn').disabled = !(mine && G.undo && G.undoLeft > 0);
     $('#chInfo').innerHTML = CHAPTERS[G.ch].title + '<br>對手：' + CHAPTERS[G.ch].opp;
   }
   function apply(nb, i, c) {
     const caps = Array.from(capList.subarray(0, capN)), now = performance.now();
     for (const p of caps) { fading.push({ i: p, c: 3 - c, t: now }); burst(p, 3 - c, now); }
-    G.b = nb; G.ko = newKo; G.cap[c] += caps.length; G.last = i; G.passes = 0; G.moves++; placeT.set(i, now); hintPt = -2;
+    fin = null; G.b = nb; G.ko = newKo; G.cap[c] += caps.length; G.last = i; G.passes = 0; G.moves++; placeT.set(i, now); hintPt = -2;
     caps.length ? sndCapture() : sndStone(); return caps.length;
   }
   function atariFor(color) {        // 回傳某色是否有一塊只剩一口氣（回傳該塊大小）
@@ -908,7 +949,7 @@
       mv = heuristicMove(G.b, 2, G.ko);
       if (G.passes === 1) { const f = finalScore(G.b); if (!f.black) mv = -1; }
     } else {
-      const r = await uctMove(G.b, 2, G.ko, 3000, 80000); mv = r.move;
+      const r = await parUct(G.b, 2, G.ko, 3000, 80000); mv = r.move;
       if (G.passes === 1) { const f = finalScore(G.b); if (!f.black) mv = -1; }      // 對方停手：自己領先才跟著停
     }
     if (mv < 0) {
@@ -934,7 +975,7 @@
 
   async function humanPass() {
     if (!canHuman()) return;
-    G.undo = snap(); G.passes++; G.ko = -1; G.moves++; G.turn = 2; hintPt = -2; hud();
+    fin = null; G.undo = snap(); G.passes++; G.ko = -1; G.moves++; G.turn = 2; hintPt = -2; hud();
     if (G.passes >= 2) return endGame(false);
     saveGame(); say('你停了一手。要是他也停，這盤就結束囉。', true); await aiTurn();
   }
@@ -945,6 +986,12 @@
     const u = G.undo; G.b = u.b; G.ko = u.ko; G.last = u.last; G.cap = u.cap; G.moves = u.moves; G.passes = u.passes; G.turn = 1; G.undo = null; G.undoLeft--;
     fading = []; bursts = []; placeT.clear(); hintPt = -2; fin = null; moodTok++; baseMood(); sndChime([330, 440]); hud(); saveGame();
     say('好，時間倒轉！這一手重新想過，不過只能倒轉一次喔。', true);
+  });
+  $('#scoreBtn').addEventListener('click', () => {
+    if (!G || G.over || !canHuman()) return;
+    if (fin) { fin = null; hud(); return; }
+    const f = finalScore(G.b); fin = f; hud();
+    say('現在估計：黑 ' + f.bs + ' 點；白 ' + f.ws + ' 點＋貼目 ' + KOMI + ' ＝ ' + (f.ws + KOMI) + ' 點。' + (f.black ? '你暫時領先。' : '你暫時落後。') + '（淡色的子是估計的死子，僅供參考）', true);
   });
   $('#resignBtn').addEventListener('click', () => { if (G && G.over && lastRes) showResult(lastRes, true); else if (G && canHuman()) open('ask'); });
   $('#askNo').addEventListener('click', () => close('ask'));
@@ -978,7 +1025,7 @@
   });
 
   async function endGame(resigned) {
-    G.over = true; G.busy = true; clearSave(); hud(); $('#turnTxt').textContent = '判定中…'; await sleep(60);
+    fin = null; G.over = true; G.busy = true; clearSave(); hud(); $('#turnTxt').textContent = '判定中…'; await sleep(60);
     let res;
     if (resigned) res = { black: false, resigned: true };
     else { res = finalScore(G.b); fin = res; }
