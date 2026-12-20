@@ -307,6 +307,8 @@
     }
     return b;
   }
+  let SA = true, PR = true, RV = true, GD = false, OP = true;   // 自殺式落子過濾、候選手優先順序
+  const scratch = new Int8Array(NN);
   const diffOf = (b) => { const [bs, ws] = areaCount(b); return bs - ws - KOMI; };   // >0 黑勝
 
   // 根節點蒙地卡羅（UCB），分段執行不卡畫面
@@ -335,14 +337,17 @@
   }
 
   // 更強的對手：UCT 樹搜尋 + 帶戰術的隨機對弈（優先提子、逃跑）
+  const EDGE = new Uint8Array(NN); for (let i = 0; i < NN; i++) { const r = (i / 9) | 0, c = i % 9; EDGE[i] = (r === 0 || r === 8 || c === 0 || c === 8) ? 1 : 0; }
+  const seenG = new Int32Array(NN); let seenStamp = 0;
+  const rec = new Int16Array(400); let recN = 0;
   function playout2(b0, toPlay, maxMoves) {
-    const b = b0.slice(); let ko = -1, passes = 0, c = toPlay, last = -1;
+    const b = b0.slice(); let ko = -1, passes = 0, c = toPlay, last = -1; recN = 0;
     for (let m = 0; m < maxMoves && passes < 2; m++) {
       let played = false;
       if (last >= 0 && Math.random() < 0.9) {
-        let capPt = -1, savePt = -1; const nbs = NB[last].concat([last]);
-        for (let k = 0; k < nbs.length; k++) {
-          const q = nbs[k]; if (!b[q]) continue; group(b, q);
+        let capPt = -1, savePt = -1; const nbs = NB[last]; seenStamp++;
+        for (let k = -1; k < nbs.length; k++) {
+          const q = k < 0 ? last : nbs[k]; if (!b[q] || seenG[q] === seenStamp) continue; group(b, q); for (let j = 0; j < gLen; j++) seenG[grp[j]] = seenStamp;
           if (gLibs === 1) { let lib = -1; for (let j = 0; j < gLen && lib < 0; j++) { const n2 = NB[grp[j]]; for (let t = 0; t < n2.length; t++) if (b[n2[t]] === 0) { lib = n2[t]; break; } } if (b[q] === 3 - c) capPt = lib; else savePt = lib; }
         }
         if (capPt >= 0 && capPt !== ko && tryMove(b, capPt, c, ko)) { ko = newKo; last = capPt; played = true; }
@@ -351,10 +356,12 @@
       if (!played) {
         const start = (Math.random() * NN) | 0, skipEdge = Math.random() < 0.75;
         for (let pass2 = 0; pass2 < 2 && !played; pass2++) {
-          for (let t = 0; t < NN; t++) { const i = (start + t) % NN; if (b[i] !== 0 || i === ko) continue; if (pass2 === 0 && skipEdge) { const r = (i / 9) | 0, cc = i % 9; if (r === 0 || r === 8 || cc === 0 || cc === 8) continue; } if (isEye(b, i, c)) continue; if (tryMove(b, i, c, ko)) { ko = newKo; last = i; played = true; break; } }
+          for (let t = 0, i = start; t < NN; t++, i = i === 80 ? 0 : i + 1) { if (b[i] !== 0 || i === ko) continue; if (pass2 === 0 && skipEdge && EDGE[i]) continue; if (isEye(b, i, c)) continue;
+            if (SA && pass2 === 0) { if (!tryMove(b, i, c, ko)) continue; if (capN === 0) { group(b, i); if (gLibs === 1 && gLen <= 6 && Math.random() < 0.85) { b[i] = 0; continue; } } ko = newKo; last = i; played = true; break; }
+            if (tryMove(b, i, c, ko)) { ko = newKo; last = i; played = true; break; } }
         }
       }
-      if (played) passes = 0; else { passes++; ko = -1; last = -1; }
+      if (played) { passes = 0; if (recN < 400) rec[recN++] = last + (c === 2 ? 128 : 0); } else { passes++; ko = -1; last = -1; }
       c = 3 - c;
     }
     return b;
@@ -364,28 +371,53 @@
       const mk = (bd, k, col, mv, par) => ({ b: bd, ko: k, color: col, move: mv, parent: par, n: 0, w: 0, kids: null });
       const root = mk(b.slice(), ko, color, -2, null);
       const expand = (nd) => {
-        nd.kids = [];
+        nd.kids = []; if (RV) { nd.rw = new Float32Array(82); nd.rn = new Float32Array(82); }
         for (let i = 0; i < NN; i++) {
           if (nd.b[i] || i === nd.ko || isEye(nd.b, i, nd.color)) continue;
           const nb = nd.b.slice(); if (!tryMove(nb, i, nd.color, nd.ko)) continue;
           const kd = mk(nb, newKo, 3 - nd.color, i, nd);
+          kd.cap = capN;
+          if (OP && nd === root && stones < 10 && capN === 0) { const r = (i / 9) | 0, cc = i % 9; if (r < 2 || r > 6 || cc < 2 || cc > 6) kd.low = true; }
+          if (PR) { if (capN > 0) kd.pri = 2 + capN; else { group(nb, i); if (gLibs === 1) kd.low = true; } }
           { const r = (i / 9) | 0, cc = i % 9; if (r === 0 || r === 8 || cc === 0 || cc === 8) { let ns = false; for (const q of NB[i]) if (nd.b[q]) ns = true; if (!ns) kd.low = true; } }
           nd.kids.push(kd);
         }
-        nd.kids.push(mk(nd.b, -1, 3 - nd.color, -1, nd));
+        if (!nd.kids.length) nd.kids.push(mk(nd.b, -1, 3 - nd.color, -1, nd));   // 有地方可下就不停手
       };
-      let sims = 0; const t0 = performance.now();
+      let stones = 0; for (let i = 0; i < NN; i++) if (b[i]) stones++;
+      let sims = 0, stampN = 0; const stamp = new Int32Array(82); const t0 = performance.now();
       const sim = () => {
-        let nd = root;
+        let nd = root; const path = [root];
         while (nd.kids && nd.kids.length) {
           let best = null, bs = -1, lg = Math.log(nd.n + 1);
-          for (const k of nd.kids) { const s = k.n === 0 ? (k.low ? 0.3 + Math.random() * 0.01 : 1e9 + Math.random()) : k.w / k.n + 0.55 * Math.sqrt(lg / k.n); if (s > bs) { bs = s; best = k; } }
-          nd = best;
+          if (RV) {
+            for (const k of nd.kids) {
+              const ix = k.move < 0 ? 81 : k.move, rn = nd.rn[ix], am = rn > 0 ? nd.rw[ix] / rn : 0.5; let v;
+              if (k.n === 0) v = am + (k.pri ? 0.3 : 0) - (k.low ? 0.35 : 0) + 0.05 + Math.random() * 0.01;
+              else { const beta = Math.sqrt(500 / (3 * k.n + 500)); v = (1 - beta) * (k.w / k.n) + beta * am + 0.3 * Math.sqrt(lg / k.n); }
+              if (v > bs) { bs = v; best = k; }
+            }
+            nd = best; path.push(nd); continue;
+          }
+          for (const k of nd.kids) { const s = k.n === 0 ? (k.low ? 0.3 + Math.random() * 0.01 : 1e9 + (k.pri || 0) * 1e6 + Math.random()) : k.w / k.n + 0.55 * Math.sqrt(lg / k.n); if (s > bs) { bs = s; best = k; } }
+          nd = best; path.push(nd);
         }
-        if (nd.n >= 2 && nd !== root) { expand(nd); if (nd.kids.length) nd = nd.kids[(Math.random() * nd.kids.length) | 0]; }
+        if (nd.n >= 2 && nd !== root) { expand(nd); if (nd.kids.length) { nd = nd.kids[(Math.random() * nd.kids.length) | 0]; path.push(nd); } }
         else if (nd === root && !root.kids) { expand(root); continue_ = true; }
         const d = diffOf(playout2(nd.b, nd.color, 100)), winner = d > 0 ? 1 : 2;
         for (let p = nd; p; p = p.parent) { p.n++; if (p.parent && winner === p.parent.color) p.w++; }
+        if (RV) {
+          const sm = [], sc = [];
+          for (let j = 1; j < path.length; j++) { if (path[j].move >= 0) { sm.push(path[j].move); sc.push(path[j].parent.color); } else { sm.push(-1); sc.push(0); } }
+          for (let j = 0; j < recN; j++) { sm.push(rec[j] & 127); sc.push(rec[j] >= 128 ? 2 : 1); }
+          for (let d = 0; d < path.length; d++) {
+            const p = path[d]; if (!p.rw) continue; stampN++;
+            for (let j = d; j < sm.length; j++) {
+              if (sc[j] !== p.color || sm[j] < 0 || stamp[sm[j]] === stampN) continue;
+              stamp[sm[j]] = stampN; p.rn[sm[j]]++; if (winner === p.color) p.rw[sm[j]]++;
+            }
+          }
+        }
         sims++;
       };
       let continue_ = false; expand(root);
@@ -398,7 +430,17 @@
           if (n1 > n2 * 3) sure = true;
         }
         if (!sure && sims < maxSims && performance.now() - t0 < ms) setTimeout(step, 0);
-        else { let top = root.kids[0]; for (const k of root.kids) if (k.n > top.n) top = k; resolve({ move: top.move, rate: top.n ? top.w / top.n : 0.5, sims }); }
+        else {
+          let top = root.kids[0]; for (const k of root.kids) if (k.n > top.n) top = k;
+          if (GD && top.move >= 0) {          // 安全檢查：不走會讓對方一手吃掉 2 子以上的棋
+            const cand = root.kids.filter((k) => k.move >= 0 && k.n >= top.n * 0.3).sort((a, c2) => c2.n - a.n).slice(0, 8);
+            for (const k of cand) {
+              let loss = 0;
+              for (let i = 0; i < NN; i++) { if (k.b[i] || i === k.ko) continue; const nb = k.b.slice(); if (tryMove(nb, i, k.color, k.ko) && capN > loss) loss = capN; }
+              if (loss - (k.cap || 0) < 2) { top = k; break; }
+            }
+          }
+          resolve({ move: top.move, rate: top.n ? top.w / top.n : 0.5, sims }); }
       })();
     });
   }
@@ -865,7 +907,10 @@
     else if (level === 1) {
       mv = heuristicMove(G.b, 2, G.ko);
       if (G.passes === 1) { const f = finalScore(G.b); if (!f.black) mv = -1; }
-    } else { const r = await uctMove(G.b, 2, G.ko, 3000, 80000); mv = r.move; }
+    } else {
+      const r = await uctMove(G.b, 2, G.ko, 3000, 80000); mv = r.move;
+      if (G.passes === 1) { const f = finalScore(G.b); if (!f.black) mv = -1; }      // 對方停手：自己領先才跟著停
+    }
     if (mv < 0) {
       G.passes++; G.ko = -1; G.moves++; say('對方停了一手。你要是也沒地方好下，就停吧。', true);
       if (G.passes >= 2) { G.busy = false; return endGame(false); }
