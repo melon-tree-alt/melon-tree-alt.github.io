@@ -37,6 +37,9 @@
   .hud { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center; margin-top: 20px; font-size: 15px; color: var(--dim); }
   .hud b { color: var(--txt); font-weight: 400; }
   #turnTxt { color: var(--amber); }
+  .dots i { font-style: normal; opacity: .2; animation: dotb 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes dotb { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }
 
   .side { display: flex; flex-direction: column; gap: 18px; }
   .ghostbox { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: start; background: var(--panel); padding: 14px; min-height: 190px; margin: 4px; }
@@ -164,9 +167,10 @@
   @media (max-width: 860px) {
     .stage { grid-template-columns: 1fr; }
     .boardbox { width: calc(100% - 8px); }
+    .btns { order: -1; }          /* 手機：操作按鈕緊接在棋盤下面，不用往下捲 */
     .top h1 { font-size: 20px; } .top h1 small { display: none; }
   }
-  @media (prefers-reduced-motion: reduce) { .ghost svg, #stars i, .title-card .btn.main, .dlg .hintline { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: 1; } .ghost svg, #stars i, .title-card .btn.main, .dlg .hintline { animation: none; } }
 </style>
 </head>
 <body>
@@ -190,8 +194,9 @@
         <button class="btn" id="resignBtn" type="button">認輸</button>
         <button class="btn" id="scoreBtn" type="button">看點數</button>
         <button class="btn" id="undoBtn" type="button">悔棋（1）</button>
-        <button class="btn" id="memBtn" type="button">冒險日誌</button>
+        <button class="btn" id="reBtn" type="button">重下一局</button>
         <button class="btn" id="rulesBtn" type="button">規則</button>
+        <button class="btn" id="memBtn" type="button">冒險日誌</button>
         <button class="btn" id="homeSide" type="button">回主頁</button>
       </div>
       <div class="chinfo" id="chInfo"></div>
@@ -214,6 +219,7 @@
 <div class="ov" id="cut"><button class="skip" id="skipBtn" type="button">略過</button><div class="ghost hide" id="ghostCut"></div>
   <div class="dlg"><p class="who" id="cutWho"></p><p class="say" id="cutSay"></p><p class="hintline">▼ 點一下繼續</p></div></div>
 
+<div class="ov" id="askRe"><div class="card"><h2>重下一局？</h2><p>這一局會直接作廢，棋盤、提示和悔棋次數都會重新開始。確定嗎？</p><div class="row"><button class="btn" id="askReNo" type="button">再想想</button><button class="btn main" id="askReYes" type="button">重下一局</button></div></div></div>
 <div class="ov" id="ask"><div class="card"><h2>認輸？</h2><p>確定要認輸嗎？ 認輸後可以選擇看結局或再下一局。</p><div class="row"><button class="btn" id="askNo" type="button">再想想</button><button class="btn main" id="askYes" type="button">認輸</button></div></div></div>
 
 <div class="ov" id="result"><div class="card" id="resultCard"></div></div>
@@ -662,6 +668,13 @@
     if (AC.state === 'suspended') AC.resume().catch(() => {});
   }
   ['pointerdown', 'keydown'].forEach((e) => document.addEventListener(e, unlock, { capture: true }));
+  // 分頁切到背景就暫停音樂與音效，回來再繼續
+  let hiddenPaused = false;
+  document.addEventListener('visibilitychange', () => {
+    if (!AC) return;
+    if (document.hidden) { if (AC.state === 'running') { hiddenPaused = true; AC.suspend().catch(() => {}); } }
+    else if (hiddenPaused) { hiddenPaused = false; AC.resume().catch(() => {}); }
+  });
   function noise(dur, type, f, q, vol) {
     if (!AC || !sfxOn) return; const t = AC.currentTime, s = AC.createBufferSource(); s.buffer = WN; const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
     const g = AC.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(sg); s.start(t, Math.random()); s.stop(t + dur + 0.02);
@@ -675,6 +688,8 @@
   const sndCapture = () => { [660, 550, 440, 330].forEach((f, i) => setTimeout(() => sq(f, f * 0.9, 0.07, 0.08), i * 60)); };
   const sndChime = (fs) => fs.forEach((f, i) => setTimeout(() => { sq(f, f, 0.18, 0.07); tone(f / 2, f / 2, 0.2, 0.08, 'triangle'); }, i * 140));
   const sndGhost = () => { sq(880, 990, 0.06, 0.04); };
+  const sndPass = () => { tone(440, 330, 0.2, 0.07, 'triangle'); setTimeout(() => tone(330, 247, 0.26, 0.06, 'triangle'), 140); };      // 停一手：兩個往下的柔音
+  const sndAtari = () => { setTimeout(() => { sq(988, 988, 0.07, 0.06); setTimeout(() => sq(1319, 1319, 0.12, 0.06), 90); }, 130); };      // 叫吃：兩聲短促的高音
   /* 每個角色一種「說話聲」：公主＝高亮的三角波、怪人＝低沉的鋸齒波（拖長）、騎士＝中音方波、旁白＝輕輕的敲擊 */
   const VOICES = { g: { type: 'triangle', base: 820, len: 0.05, vol: 0.07, step: 0.07, slide: 1.04 }, e: { type: 'sawtooth', base: 200, len: 0.1, vol: 0.1, step: 0.06, slide: 0.82, dual: true }, y: { type: 'square', base: 420, len: 0.055, vol: 0.085, step: 0.08, slide: 1.12 }, n: { type: 'noise' } };
   const sndBlip = (who, code) => {
@@ -840,6 +855,12 @@
     ctx.globalAlpha = 1;
   }
 
+  let atariRef = null, atariList = [], atariLibs = [];
+  function atariScan() {                       // 只在盤面改變時重算「只剩一口氣」的棋塊
+    if (atariRef === G.b) return; atariRef = G.b; atariList = []; atariLibs = [];
+    const seen = new Uint8Array(NN);
+    for (let i = 0; i < NN; i++) { if (!G.b[i] || seen[i]) continue; group(G.b, i); for (let j = 0; j < gLen; j++) seen[grp[j]] = 1; if (gLibs === 1) { let lib = -1; for (let j = 0; j < gLen; j++) { atariList.push(grp[j]); if (lib < 0) { const n2 = NB[grp[j]]; for (let t = 0; t < n2.length; t++) if (!G.b[n2[t]]) { lib = n2[t]; break; } } } if (lib >= 0) atariLibs.push(lib); } }
+  }
   function frame(now) {
     ctx.clearRect(0, 0, S, S); ctx.drawImage(BG, 0, 0, S, S);
     if (G) {
@@ -850,8 +871,24 @@
       }
       fading = fading.filter((f) => now - f.t < 420);
       for (const f of fading) stone(px(f.i), py(f.i), f.c, 1 - (now - f.t) / 420, 1 + (now - f.t) / 1600);
+      if (!G.over) {                           // 叫吃：只剩一口氣的棋塊，外面閃紅框
+        atariScan();
+        if (atariList.length) {
+          const al = reduce ? 0.5 : 0.3 + 0.25 * (0.5 + 0.5 * Math.sin(now / 420));      // 淡淡的、慢慢明暗，不搶眼
+          ctx.fillStyle = 'rgba(200,70,90,' + al.toFixed(2) + ')';
+          for (const i of atariList) {
+            const cx = sn(px(i)), cy = sn(py(i)), R = 36;
+            for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+              const x = cx + sx * R, y = cy + sy * R;
+              ctx.fillRect(sx < 0 ? x : x - 12, sy < 0 ? y : y - 3, 12, 3);        // 橫的一臂
+              ctx.fillRect(sx < 0 ? x : x - 3, sy < 0 ? y : y - 12, 3, 12);        // 直的一臂
+            }
+          }
+          for (const i of atariLibs) { const cx = sn(px(i)), cy = sn(py(i)); ctx.fillRect(cx - 2, cy - 6, 4, 12); ctx.fillRect(cx - 6, cy - 2, 12, 4); }      // 那一口氣：小小的十字
+        }
+      }
       drawBursts(now);
-      if (fin) for (let i = 0; i < NN; i++) { const o = fin.terr[i]; if (!G.b[i] || fin.dead.includes(i)) { if (o) { ctx.fillStyle = o === 1 ? 'rgba(11,12,20,.8)' : 'rgba(244,244,244,.9)'; ctx.fillRect(sn(px(i)) - 6, sn(py(i)) - 6, 12, 12); } } }
+      if (fin) for (let i = 0; i < NN; i++) { const o = fin.terr[i]; if (!G.b[i] || fin.dead.includes(i)) { if (o) { ctx.fillStyle = o === 1 ? 'rgba(30,70,230,.42)' : 'rgba(255,205,117,.34)'; ctx.fillRect(Math.round(px(i)) - 36, Math.round(py(i)) - 36, 72, 72); ctx.fillStyle = o === 1 ? 'rgba(11,12,20,.8)' : 'rgba(244,244,244,.9)'; ctx.fillRect(sn(px(i)) - 6, sn(py(i)) - 6, 12, 12); } } }
       if (G.last >= 0 && G.b[G.last]) { ctx.fillStyle = G.b[G.last] === 1 ? '#ffcd75' : '#b13e53'; const lx = sn(px(G.last) - PX / 2), ly = sn(py(G.last) - PX / 2); ctx.fillRect(lx - PX / 2, ly - PX / 2, PX * 2, PX * 2); }
       if (G.ko >= 0 && !G.b[G.ko]) { ctx.strokeStyle = '#b13e53'; ctx.lineWidth = 4; ctx.strokeRect(px(G.ko) - 10, py(G.ko) - 10, 20, 20); }
       if (hintPt >= 0) { const p = Math.floor(now / 260) % 2, x = sn(px(hintPt) - PX / 2) + PX / 2, y = sn(py(hintPt) - PX / 2) + PX / 2, k = 5 + p; ctx.fillStyle = p ? '#73eff7' : '#a7f070'; for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { ctx.fillRect(x + dx * k * PX - PX / 2 - (dx > 0 ? 0 : PX), y + dy * k * PX - PX / 2, PX * 2, PX); ctx.fillRect(x + dx * k * PX - PX / 2 + (dx > 0 ? PX : 0) - PX, y + dy * k * PX - PX / 2 + (dy > 0 ? -PX : PX), PX, PX); } ctx.strokeStyle = p ? '#73eff7' : '#a7f070'; ctx.lineWidth = 4; ctx.strokeRect(x - PX * 3, y - PX * 3, PX * 6, PX * 6); }
@@ -873,19 +910,27 @@
   /* ===================== 流程 ===================== */
   function hud() {
     $('#capB').textContent = G.cap[1]; $('#capW').textContent = G.cap[2]; $('#mvTxt').textContent = G.moves;
-    $('#turnTxt').textContent = G.over ? '棋局結束' : G.turn === 1 ? (G.busy ? '判斷中…' : '輪到你（黑）') : '對手思考中…';
+    { const tt = $('#turnTxt'), key = G.over ? 'o' : G.turn === 1 ? (G.busy ? 'j' : 'm') : 't';
+      if (tt.dataset.k !== key) { tt.dataset.k = key; if (key === 't') tt.innerHTML = '對手思考中<span class="dots"><i>.</i><i>.</i><i>.</i></span>'; else tt.textContent = key === 'o' ? '棋局結束' : key === 'j' ? '判斷中…' : '輪到你（黑）'; } }
     const mine = canHuman();
     $('#passBtn').disabled = !mine; $('#resignBtn').textContent = (G && G.over && lastRes) ? '看結果' : '認輸'; $('#resignBtn').disabled = (G && G.over && lastRes) ? false : !(G && !G.over && G.turn === 1 && !G.busy); $('#hintBtn').disabled = !(mine && G.hints > 0);
     $('#hintBtn').textContent = '喊公主（' + G.hints + '）';
-    $('#scoreBtn').disabled = !mine; $('#scoreBtn').textContent = (fin && !G.over) ? '收起點數' : '看點數';
+    $('#reBtn').disabled = !mine; $('#scoreBtn').disabled = !mine; $('#scoreBtn').textContent = (fin && !G.over) ? '收起點數' : '看點數';
     $('#undoBtn').textContent = '悔棋（' + G.undoLeft + '）'; $('#undoBtn').disabled = !(mine && G.undo && G.undoLeft > 0);
     $('#chInfo').innerHTML = CHAPTERS[G.ch].title + '<br>對手：' + CHAPTERS[G.ch].opp;
   }
+  function atariStones(b) {                    // 回傳盤面上所有「只剩一口氣」的棋子位置
+    const out = new Set(), seen = new Uint8Array(NN);
+    for (let k = 0; k < NN; k++) { if (!b[k] || seen[k]) continue; group(b, k); for (let j = 0; j < gLen; j++) seen[grp[j]] = 1; if (gLibs === 1) for (let j = 0; j < gLen; j++) out.add(grp[j]); }
+    return out;
+  }
   function apply(nb, i, c) {
-    const caps = Array.from(capList.subarray(0, capN)), now = performance.now();
+    const caps = Array.from(capList.subarray(0, capN)), now = performance.now(), wasAtari = atariStones(G.b);
     for (const p of caps) { fading.push({ i: p, c: 3 - c, t: now }); burst(p, 3 - c, now); }
     fin = null; G.b = nb; G.ko = newKo; G.cap[c] += caps.length; G.last = i; G.passes = 0; G.moves++; placeT.set(i, now); hintPt = -2;
-    caps.length ? sndCapture() : sndStone(); return caps.length;
+    if (caps.length) sndCapture();
+    else { sndStone(); let fresh = false; atariStones(nb).forEach((k) => { if (k !== i && !wasAtari.has(k)) fresh = true; }); if (fresh) sndAtari(); }      // 叫吃音效只在「剛形成」的那一手響一次
+    return caps.length;
   }
   function atariFor(color) {        // 回傳某色是否有一塊只剩一口氣（回傳該塊大小）
     const seen = new Uint8Array(NN); let worst = 0;
@@ -953,7 +998,7 @@
       if (G.passes === 1) { const f = finalScore(G.b); if (!f.black) mv = -1; }      // 對方停手：自己領先才跟著停
     }
     if (mv < 0) {
-      G.passes++; G.ko = -1; G.moves++; say('對方停了一手。你要是也沒地方好下，就停吧。', true);
+      G.passes++; G.ko = -1; G.moves++; sndPass(); say('對方停了一手。你要是也沒地方好下，就停吧。', true);
       if (G.passes >= 2) { G.busy = false; return endGame(false); }
     } else {
       const nb = G.b.slice();
@@ -975,7 +1020,7 @@
 
   async function humanPass() {
     if (!canHuman()) return;
-    fin = null; G.undo = snap(); G.passes++; G.ko = -1; G.moves++; G.turn = 2; hintPt = -2; hud();
+    fin = null; G.undo = snap(); G.passes++; G.ko = -1; G.moves++; G.turn = 2; hintPt = -2; hud(); sndPass();
     if (G.passes >= 2) return endGame(false);
     saveGame(); say('你停了一手。要是他也停，這盤就結束囉。', true); await aiTurn();
   }
@@ -994,6 +1039,9 @@
     say('現在估計：黑 ' + f.bs + ' 點；白 ' + f.ws + ' 點＋貼目 ' + KOMI + ' ＝ ' + (f.ws + KOMI) + ' 點。' + (f.black ? '你暫時領先。' : '你暫時落後。') + '（淡色的子是估計的死子，僅供參考）', true);
   });
   $('#resignBtn').addEventListener('click', () => { if (G && G.over && lastRes) showResult(lastRes, true); else if (G && canHuman()) open('ask'); });
+  $('#reBtn').addEventListener('click', () => { if (G && canHuman()) open('askRe'); });
+  $('#askReNo').addEventListener('click', () => close('askRe'));
+  $('#askReYes').addEventListener('click', () => { close('askRe'); if (G && canHuman()) startChapter(G.ch); });
   $('#askNo').addEventListener('click', () => close('ask'));
   $('#askYes').addEventListener('click', () => { close('ask'); if (G && canHuman()) endGame(true); });
   $('#hintBtn').addEventListener('click', async () => {
@@ -1025,7 +1073,7 @@
   });
 
   async function endGame(resigned) {
-    fin = null; G.over = true; G.busy = true; clearSave(); hud(); $('#turnTxt').textContent = '判定中…'; await sleep(60);
+    fin = null; G.over = true; G.busy = true; clearSave(); hud(); $('#turnTxt').dataset.k = ''; $('#turnTxt').textContent = '判定中…'; await sleep(60);
     let res;
     if (resigned) res = { black: false, resigned: true };
     else { res = finalScore(G.b); fin = res; }
@@ -1036,7 +1084,11 @@
     const ch = CHAPTERS[G.ch], win = res.black, card = $('#resultCard');
     let h;
     if (res.resigned) h = '<h2>你認輸了</h2><p>公主在角落嘆了一口氣：「騎士，你認輸也太快了吧……要不要再來一局？」</p>';
-    else h = '<h2>' + (win ? '你贏了' : '這局輸了') + '</h2><p>黑（你）：' + res.bs + ' 點<br>白（' + ch.opp + '）：' + res.ws + ' 點 ＋ 貼目 ' + KOMI + ' ＝ ' + (res.ws + KOMI) + ' 點</p><p style="color:var(--dim);font-size:14px">死子由系統自動判定移除，圖上淡色的子為死子。</p><p>' + (win ? '公主在角落用力鼓掌：「贏啦！」' : '怪人：「呵呵，你不贏我，公主就別想走。」公主：「沒事沒事，再一局！」') + '</p>';
+    else {
+      const stn = (col) => { let n = 0; for (let i = 0; i < NN; i++) if (G.b[i] === col && !res.dead.includes(i)) n++; return n; };
+      const bst = stn(1), wst = stn(2), mg = res.bs - (res.ws + KOMI);
+      h = '<h2>' + (win ? '你贏了' : '這局輸了') + '</h2><p>黑（你）：子 ' + bst + ' ＋ 地 ' + (res.bs - bst) + ' ＝ ' + res.bs + ' 點<br>白（怪人）：子 ' + wst + ' ＋ 地 ' + (res.ws - wst) + ' ＋ 貼目 ' + KOMI + ' ＝ ' + (res.ws + KOMI) + ' 點</p><p><b>' + (mg > 0 ? '你領先 ' + mg + ' 點' : mg < 0 ? '你落後 ' + (-mg) + ' 點' : '雙方同分（貼目後算白棋勝）') + '</b></p><p style="color:var(--dim);font-size:14px">按「看棋盤」可以看地盤：藍底（黑方塊）是黑棋的地，黃底（白方塊）是白棋的地。死子由系統自動判定移除，圖上淡色的子為死子。</p><p>' + (win ? '公主在角落用力鼓掌：「贏啦！」' : '怪人：「呵呵，你下不贏我，就別想走。」<br>公主：「沒事沒事，再一局！」') + '</p>';
+    }
     h += '<div class="row">';
     h += win ? '<button class="btn main" id="rMem" type="button">寫進冒險日誌</button>' : '<button class="btn main" id="rAgain" type="button">再下一局</button><button class="btn" id="rEnd" type="button">接受命運（看結局）</button>';
     h += '<button class="btn" id="rBoard" type="button">看棋盤</button></div>';
@@ -1194,8 +1246,8 @@
         R(0, 80, 192, 28, '#5a3a2a'); for (let y = 86; y < 108; y += 7) R(0, y, 192, 1, '#3d2619');
         R(95, 0, 2, 14, '#1a1c2c'); R(86, 14, 20, 6, '#ffcd75'); R(88, 12, 16, 2, '#ef7d57');
         g.globalAlpha = .2; g.fillStyle = '#ffcd75'; g.beginPath(); g.moveTo(88, 20); g.lineTo(104, 20); g.lineTo(168, 100); g.lineTo(24, 100); g.fill(); g.globalAlpha = 1;
-        R(14, 56, 4, 38, '#6a4028'); R(14, 74, 30, 4, '#6a4028'); R(14, 94, 4, 10, '#6a4028'); R(42, 74, 4, 30, '#6a4028');
-        R(174, 56, 4, 38, '#6a4028'); R(148, 74, 30, 4, '#6a4028'); R(174, 94, 4, 10, '#6a4028'); R(148, 74, 4, 30, '#6a4028');
+        R(22, 58, 4, 48, '#6a4028'); R(20, 58, 8, 3, '#8a5a3a'); R(22, 94, 44, 4, '#6a4028'); R(22, 94, 44, 1, '#8a5a3a'); R(62, 98, 4, 8, '#6a4028');
+        R(166, 58, 4, 48, '#6a4028'); R(164, 58, 8, 3, '#8a5a3a'); R(128, 94, 44, 4, '#6a4028'); R(128, 94, 44, 1, '#8a5a3a'); R(128, 98, 4, 8, '#6a4028');
       });
       cgSprite(box, SPRITES.e, 41, 25);
       cgLayer(box, (g, R) => {
